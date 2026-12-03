@@ -1,0 +1,15 @@
+{
+  "_comment": "Ambient LED scenes: the single source for the firmware table and WLED's remote.json. Edit, then run scripts/gen_ambient.py. 'preset' is the WLED preset ID. Order = order on screen. 'colors' are the two stops of the screen background.",
+  "default": "warm",
+  "brightness": { "day_pct": 85, "night_pct": 35, "transition_s": 2.0 },
+  "scenes": [
+    { "id": "warm",    "name": "BIANCO CALDO", "preset": 1, "colors": ["#FFB46B", "#FF8A3D"] },
+    { "id": "ice",     "name": "GHIACCIO",     "preset": 2, "colors": ["#DDF2FF", "#8EC9FF"] },
+    { "id": "hybrid",  "name": "HYBRID",       "preset": 3, "colors": ["#2E7BFF", "#00C2FF"] },
+    { "id": "gr",      "name": "GR",           "preset": 4, "colors": ["#FF1E1E", "#8A0000"] },
+    { "id": "aurora",  "name": "AURORA",       "preset": 5, "colors": ["#00FF9C", "#7A3CFF"] },
+    { "id": "ocean",   "name": "OCEANO",       "preset": 6, "colors": ["#0047AB", "#00B3B3"] },
+    { "id": "breathe", "name": "RESPIRO",      "preset": 7, "colors": ["#7A3CFF", "#2A0F5C"] },
+    { "id": "off",     "name": "SPENTO",       "off": true, "colors": ["#1A1A1A", "#000000"] }
+  ]
+}
