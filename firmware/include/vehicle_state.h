@@ -27,6 +27,7 @@ struct VehicleState {
     float battery_current_a = 0.0f;   // 0x49D BATTERY_CURRENT, amps, positive = discharge
     int8_t accel_demand = 0;          // 0x320 ACCEL_DEMAND, signed, sign = traction(+)/regen-brake(-)
     bool brake_pressed = false;       // 0x230 BRAKE_PRESSED
+    bool low_beam = false;            // 0x622 LOW_BEAM: low (or high) beam on -- "it is dark" for this car
     float soc_trend_pct_per_s = 0.0f; // derived from battery_current_a and the pack capacity (+ = charging)
     // Powertrain presence: 0x0B4 SPEED only exists on the bus while the car
     // is switched on (before READY the bus carries body messages only), so

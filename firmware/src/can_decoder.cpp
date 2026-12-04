@@ -290,6 +290,17 @@ void decodeIntoState(VehicleState &state, uint32_t id, const uint8_t *d, uint8_t
             }
             break;
 
+        case 0x622: // LIGHT_STALK
+            if (dlc >= 4) {
+                // DBC: SG_ LOW_BEAM : 29|1@0+ -- byte = 29/8 = 3, shift = 29 mod 8 = 5.
+                // Set with the low beam and with the high beam (which needs the
+                // low one on); the parking lights alone (bit 28) leave it clear.
+                // A flash-to-pass is too short to matter, whatever bits it sets:
+                // AmbientControl only believes the lights after 2.5 s.
+                state.low_beam = ((d[3] >> 5) & 0x01) != 0;
+            }
+            break;
+
         default:
             break;
     }

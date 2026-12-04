@@ -37,6 +37,7 @@ See [`capture_survey.md`](capture_survey.md) for the signals added by the sweep 
 | CHG/ECO/PWR indicator | `0x247` | `HSI_VALUE` / `HSI_ZONE` | % of gauge scale; **the sign comes from `HSI_ZONE`, not from byte[1]** — zone 12 = PWR side, byte[1] unsigned (sweeps past 155 at full throttle), zone 15 = CHG side, byte[1] two's complement clamped at -100 (raw 156), zones 4/6 = zero. The two sides' raw ranges overlap, so inferring the sign from byte[1] alone flips full PWR into full CHG. Display halves the raw value on the PWR side (PWR% = raw/2, CHG unchanged) — the ECO/PWR boundary is only the midpoint of the real gauge's PWR sweep, not its top. See `signal_findings.md` |
 | Turn signals | `0x614` | `TURN_SIGNALS` | 2-bit enum (+ hazard bit) |
 | Odometer (total) | `0x611` | `ODOMETER` | 20-bit, km/miles unit flag — NOT remaining range |
+| Parking / low / high beam | `0x622` | `PARKING_LIGHT` / `LOW_BEAM` / `HIGH_BEAM` | bits 28/29/30 (byte3 bits 4/5/6). Confirmed on the car 2026-12-04 by sweeping the stalk off → parking → low → high → flash, payload logged on every change (`signal_findings.md`): parking sets 28, low 28+29, high 28+29+30; flash-to-pass sets 30 like high beam; fog/AHB not exercised. The cockpit reads `LOW_BEAM` as "dark" (ambient-LED night level, dimmed backlight) |
 | ~~Ambient/outside temperature~~ (wrong: read 27 °C at a real 7 °C, see `capture_survey.md`) | `0x442` | `AMBIENT_TEMP` | `byte0 - 40` = °C, scale confirmed against real readings; not shown on the cluster (outside air temp, not engine/coolant temp) |
 
 ## Strong hypotheses (semantics solid, exact scale/units not fully confirmed)
@@ -47,7 +48,6 @@ See [`capture_survey.md`](capture_survey.md) for the signals added by the sweep 
 | ~~Coolant temperature~~ | `0x618` | `TEMP_RAW` | in doubt: falls again after the car stops in `session_0047`; see `capture_survey.md` |
 | Second temperature (oil/CVT/HV pack?) | `0x3B9` | `TEMP2_RAW` | correlates with elapsed time and coolant temp |
 | Longitudinal accel/torque demand | `0x320` | `ACCEL_DEMAND` | signed, positive on acceleration, negative on braking/coast |
-| Parking / low / high beam | `0x622` | `PARKING_LIGHT` / `LOW_BEAM` / `HIGH_BEAM` | bits 28/29/30, confirmed on the car by sweeping the stalk; flash = high beam; fog/AHB not exercised |
 | Fuel consumption counter | `0x3A0` | `FUEL_COUNTER_RAW` | decrements with ICE-on runtime, NOT a tank-level gauge; likely low byte of a wider register |
 
 ## Present but not independently validated (inherited from opendbc, message exists at expected layout)
