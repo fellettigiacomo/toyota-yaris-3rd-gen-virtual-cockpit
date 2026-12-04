@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Ambient LED prototipo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 640px; height: 330px; box-sizing: border-box; background: #0A0B0D; font-family: 'Space Grotesk', sans-serif; color: #EAF1F5; display: flex; flex-direction: column; gap: 14px">
+  <sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+    <dc-import name="Screen" scene="{{ scene }}" link="{{ link }}" night="{{ night }}" timer="{{ t }}" hint-size="640px,172px"></dc-import>
+  </sc-if>
+  <sc-if value="{{closed}}" hint-placeholder-val="{{ false }}">
+    <div style="width: 640px; height: 172px; background: #0A0B0D; border-bottom: 1px solid #1A1B1D; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; letter-spacing: 1.2px; color: #8F9CA3">SCHERMATA CHIUSA · TIENI PREMUTO MODE</div>
+  </sc-if>
+
+  <div style="display: flex; gap: 10px; padding: 0 16px">
+    <button type="button" onClick="{{ up }}" aria-label="Tasto aggancia: scena precedente" style="flex: 1; height: 44px; border-radius: 8px; border: 1px solid #2A2C2F; background: #1A1B1D; color: #EAF1F5; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 9l4-4 4 4" fill="none" stroke="#35D94B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>AGGANCIA
+    </button>
+    <button type="button" onClick="{{ down }}" aria-label="Tasto riaggancia: scena successiva" style="flex: 1; height: 44px; border-radius: 8px; border: 1px solid #2A2C2F; background: #1A1B1D; color: #EAF1F5; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="#E03A2F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>RIAGGANCIA
+    </button>
+    <button type="button" onClick="{{ mode }}" style="flex: 1; height: 44px; border-radius: 8px; border: 1px solid #2A2C2F; background: #1A1B1D; color: #00E5FF; font-size: 13px; font-weight: 600">{{modeLabel}}</button>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3">
+    <span style="margin-right: 4px">LINK</span>
+    <sc-for list="{{links}}" as="l" hint-placeholder-count="3">
+      <button type="button" onClick="{{ l.pick }}" style="height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid {{l.border}}; background: #121315; color: #EAF1F5; font-size: 12px; font-weight: 600">{{l.label}}</button>
+    </sc-for>
+    <span style="flex: 1"></span>
+    <button type="button" onClick="{{ toggleNight }}" style="height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid {{nightBorder}}; background: #121315; color: #EAF1F5; font-size: 12px; font-weight: 600">FARI · NOTTE</button>
+  </div>
+
+  <div style="padding: 0 16px; font-size: 12px; line-height: 16px; color: #8F9CA3">LED: <span style="color: #EAF1F5; font-weight: 600">{{applied}}</span> · applicata 300 ms dopo l’ultima pressione · chiusura dopo 5 s senza tasti</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":330}}'>
+const NAMES = ['RIVIERA', 'VELVET DRIVE', 'NORTHERN DRIVE', 'REDLINE', 'SPECTRUM', 'WARM GLOW', 'OFF'];
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { scene: 0, applied: 0, link: 'ok', night: false, open: true, t: 1, last: Date.now() };
+  }
+  componentDidMount() {
+    this.iv = setInterval(() => {
+      if (!this.state.open) return;
+      const t = 1 - (Date.now() - this.state.last) / 5000;
+      if (t <= 0) this.setState({ open: false, t: 0 });
+      else this.setState({ t });
+    }, 50);
+  }
+  componentWillUnmount() { clearInterval(this.iv); clearTimeout(this.ap); }
+  step(d) {
+    if (!this.state.open) return;
+    const scene = (this.state.scene + d + NAMES.length) % NAMES.length;
+    this.setState({ scene, last: Date.now(), t: 1 });
+    clearTimeout(this.ap);
+    this.ap = setTimeout(() => this.setState({ applied: scene }), 300);
+  }
+  renderVals() {
+    const s = this.state;
+    const mk = (id, label) => ({ label, border: s.link === id ? '#00E5FF' : '#2A2C2F', pick: () => this.setState({ link: id }) });
+    return {
+      open: s.open, closed: !s.open, scene: s.scene, link: s.link, night: s.night, t: s.t,
+      applied: NAMES[s.applied],
+      modeLabel: s.open ? 'MODE · CHIUDI' : 'TIENI MODE',
+      up: () => this.step(-1),
+      down: () => this.step(1),
+      mode: () => s.open ? this.setState({ open: false }) : this.setState({ open: true, last: Date.now(), t: 1 }),
+      links: [mk('ok', 'COLLEGATO'), mk('search', 'RICERCA'), mk('fail', 'NON RISPONDE')],
+      nightBorder: s.night ? '#00E5FF' : '#2A2C2F',
+      toggleNight: () => this.setState({ night: !s.night })
+    };
+  }
+}
+</script>
+</body>
+</html>

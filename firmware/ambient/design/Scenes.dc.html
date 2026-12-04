@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Scene e stati</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1400px; box-sizing: border-box; padding: 40px; background: #16171A; font-family: 'Space Grotesk', sans-serif">
+  <h1 style="margin: 0 0 6px; font-size: 28px; font-weight: 700; color: #EAF1F5">Scene e stati</h1>
+  <p style="margin: 0 0 32px; font-size: 14px; color: #8F9CA3">Ogni riquadro è il display a 1:1 (640×172). Barra di chiusura mostrata al 60%.</p>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px">
+    <sc-for list="{{cells}}" as="c" hint-placeholder-count="10">
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; gap: 12px; align-items: baseline; font-size: 12px; font-weight: 600; letter-spacing: 1.2px">
+          <span style="color: #EAF1F5">{{c.title}}</span>
+          <span style="color: #8F9CA3">{{c.sub}}</span>
+        </div>
+        <dc-import name="Screen" scene="{{ c.scene }}" link="{{ c.link }}" night="{{ c.night }}" timer="{{ c.timer }}" hint-size="640px,172px"></dc-import>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const c = (scene, title, sub, link, night, timer) => ({ scene, title, sub, link: link || 'ok', night: !!night, timer: timer ?? 0.6 });
+    return {
+      cells: [
+        c(0, '1 · RIVIERA', 'scena #7BFBEC / #0081BE · sfondo #325F5B → #07344B'),
+        c(1, '2 · VELVET DRIVE', 'scena #5600FF / #FF0000 · sfondo #250762 → #600708'),
+        c(2, '3 · NORTHERN DRIVE', 'scena #00C817 / #01052D · sfondo #074D11 → #070918'),
+        c(3, '4 · REDLINE', 'scena #F20C08 / #1A0000 · sfondo #5B0B0B → #100708'),
+        c(4, '5 · SPECTRUM', 'scena #FF0040 / #4000FF · sfondo #60071F → #1D0762'),
+        c(5, '6 · WARM GLOW', 'scena #FF9329 / #6B2E05 · sfondo #603B17 → #2C170A'),
+        c(6, '7 · OFF', 'scena #1A1A1A / #000000 · sfondo #101012 → #070708 · nome attenuato'),
+        c(0, 'STATO · RICERCA', 'pallino #00E5FF lampeggiante + SEARCHING', 'search'),
+        c(5, 'STATO · NON RISPONDE + NOTTE', 'pallino #E03A2F + NO RESPONSE, luna', 'fail', true, 0.25),
+        c(2, 'STATO · NOTTE, COLLEGATO', 'luna + pallino #35D94B', 'ok', true, 0.9)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

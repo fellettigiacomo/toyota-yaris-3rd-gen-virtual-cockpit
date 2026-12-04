@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Specifica schermata LED</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+td,th{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #26282C}
+th{font-size:11px;font-weight:600;letter-spacing:1px;color:#8F9CA3}
+</style>
+</helmet>
+<div style="width: 1400px; box-sizing: border-box; padding: 40px; background: #16171A; font-family: 'Space Grotesk', sans-serif; color: #EAF1F5; display: flex; flex-direction: column; gap: 36px">
+  <div>
+    <h1 style="margin: 0 0 6px; font-size: 28px; font-weight: 700">Specifica · schermata LED ambientali</h1>
+    <p style="margin: 0; font-size: 14px; color: #8F9CA3">Display 640×172, LVGL 8.3, RGB565. Coordinate in px dall’angolo in alto a sinistra. Opacità anche in unità LVGL (0–255).</p>
+  </div>
+
+  <div style="display: flex; gap: 40px; align-items: flex-start">
+    <div style="position: relative; width: 640px; height: 172px; flex: none">
+      <dc-import name="Screen" scene="{{ 0 }}" link="fail" night="{{ true }}" timer="{{ 0.6 }}" hint-size="640px,172px"></dc-import>
+      <sc-for list="{{badges}}" as="b" hint-placeholder-count="10">
+        <span style="position: absolute; left: {{b.x}}px; top: {{b.y}}px; width: 18px; height: 18px; border-radius: 9px; background: #00E5FF; color: #0A0B0D; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center">{{b.n}}</span>
+      </sc-for>
+    </div>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; font-size: 13px; line-height: 19px">
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3">FONT COMPILATI (3)</div>
+      <div>Space Grotesk <b>SemiBold 16</b> · etichette di stato · letter-space 1</div>
+      <div>Space Grotesk <b>Medium 20</b> · scena prec./succ. · letter-space 1</div>
+      <div>Space Grotesk <b>Bold 52</b> · nome scena · letter-space 0 · glifi: A–Z, spazio, cifre</div>
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3; margin-top: 6px">MARGINI</div>
+      <div>Indicatori ancorati ai lati con margine 20 px; testi centrati su tutta la larghezza; timer a tutta larghezza sul bordo inferiore.</div>
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3; margin-top: 6px">SFONDO (nessun overlay)</div>
+      <div>Gradiente 2 stop orizzontale con i colori della scena scuriti: stop = colore × 35% + #0A0B0D × 65%, calcolati a compile time. Nessun altro elemento colorato: la scena si legge dallo sfondo e dal nome.</div>
+    </div>
+  </div>
+
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px; line-height: 18px">
+    <thead><tr><th>#</th><th>ELEMENTO</th><th>X, Y</th><th>W × H</th><th>FONT</th><th>COLORE</th><th>OPACITÀ</th><th>NOTE</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Sfondo scena</td><td>0, 0</td><td>640 × 172</td><td>—</td><td>Colore 1 scurito → Colore 2 scurito (valori in “Scene e stati”)</td><td>100% · 255</td><td>LV_GRAD_DIR_HOR, main_stop 0, grad_stop 255. Bianco ≥ 6:1 su tutte le scene</td></tr>
+      <tr><td>2</td><td>Etichetta AMBIENT</td><td>20, 12</td><td>auto × 20</td><td>SemiBold 16</td><td>#EAF1F5</td><td>72% · 184</td><td>Ancorata a sinistra</td></tr>
+      <tr><td>3</td><td>Pallino collegamento</td><td>610, 17</td><td>10 × 10, r 5</td><td>—</td><td>ok #35D94B · ricerca #00E5FF · errore #E03A2F</td><td>100%</td><td>Ancorato a destra (margine 20). Ricerca: lampeggia 500 ms on / 500 ms off (opa 255 ↔ 64)</td></tr>
+      <tr><td>4</td><td>Etichetta collegamento</td><td>destra a 602, 12</td><td>auto × 20</td><td>SemiBold 16</td><td>#EAF1F5</td><td>72% · 184</td><td>Solo SEARCHING / NO RESPONSE; nascosta se collegato</td></tr>
+      <tr><td>5</td><td>Luna notte</td><td>8 px a sinistra di 4 (o di 3)</td><td>16 × 16</td><td>glifo nel font 16</td><td>#EAF1F5</td><td>80% · 204</td><td>Solo con anabbaglianti accesi. Glifo U+263E compilato nel SemiBold 16</td></tr>
+      <tr><td>6</td><td>Scena precedente</td><td>0, 30</td><td>640 × 24</td><td>Medium 20</td><td>#EAF1F5</td><td>75% · 191</td><td>Centrata</td></tr>
+      <tr><td>7</td><td>Nome scena</td><td>0, 58</td><td>640 × 56</td><td>Bold 52</td><td>#EAF1F5 · OFF: #8F9CA3</td><td>100% · 255</td><td>Centrato. NORTHERN DRIVE ≈ 500 px; 16 caratteri ≈ 570 px. Larghezza max 568 (x 36–604) con LV_LABEL_LONG_DOT, per non toccare i puntini</td></tr>
+      <tr><td>8</td><td>Scena successiva</td><td>0, 118</td><td>640 × 24</td><td>Medium 20</td><td>#EAF1F5</td><td>75% · 191</td><td>Centrata</td></tr>
+      <tr><td>9</td><td>Posizione</td><td>616, 49</td><td>4 × 74 (colonna)</td><td>—</td><td>#EAF1F5</td><td>attivo 100% · altri 35% · 89</td><td>Ancorata a destra (margine 20). 7 elementi, gap 6. Attivo 4 × 14 r 2, altri 4 × 4 r 2. Centro a y 86 come il nome</td></tr>
+      <tr><td>10</td><td>Timer chiusura</td><td>0, 169</td><td>640 × 3</td><td>—</td><td>binario #EAF1F5 · barra #EAF1F5</td><td>binario 12% · 31 · barra 70% · 179</td><td>Barra centrata: w = 640 × residuo / 5000, x = (640 − w) / 2</td></tr>
+    </tbody>
+  </table>
+
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3">TRANSIZIONE · RIAGGANCIA (SUCCESSIVA) · AGGANCIA = STESSI TEMPI, Y CON SEGNO INVERTITO</div>
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+        <div style="display: flex; align-items: center; gap: 16px; height: 26px">
+          <div style="width: 220px; font-size: 13px; font-weight: 600">{{r.label}}</div>
+          <div style="position: relative; width: 720px; height: 26px; background: #1A1B1D; border-radius: 4px">
+            <div style="position: absolute; left: {{r.left}}px; top: 4px; width: {{r.width}}px; height: 18px; border-radius: 3px; background: {{r.color}}"></div>
+          </div>
+          <div style="flex: 1; font-size: 12px; line-height: 16px; color: #8F9CA3">{{r.note}}</div>
+        </div>
+      </sc-for>
+      <div style="display: flex; gap: 16px; font-size: 11px; color: #8F9CA3">
+        <div style="width: 220px"></div>
+        <div style="width: 720px; display: flex; justify-content: space-between"><span>0 ms</span><span>100</span><span>200</span><span>300 ms</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; font-size: 13px; line-height: 19px">
+    <div>
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3; margin-bottom: 8px">TIMER DI CHIUSURA</div>
+      Durata 5000 ms, lineare. Riparte da 640 px a ogni pressione di aggancia/riaggancia. Aggiornamento della barra a 20 Hz (ridisegna solo 640 × 3 px). A 0 la schermata si chiude.
+    </div>
+    <div>
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3; margin-bottom: 8px">APERTURA E CHIUSURA</div>
+      Apertura (MODE tenuto): carica istantanea, il nome entra come “nome entrante” (+16 → 0, 140 ms). Chiusura (MODE breve o timer): ritorno istantaneo alla schermata precedente; dissolvenza 150 ms solo se il frame rate lo regge.
+    </div>
+    <div>
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 1px; color: #8F9CA3; margin-bottom: 8px">PRESSIONI RAPIDE</div>
+      Una pressione durante l’animazione la porta subito allo stato finale (lv_anim_del + valori finali) e ne avvia una nuova. Il preset WLED parte 300 ms dopo l’ultima pressione: in mezzo nessun invio.
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":1400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const px = 2.4;
+    const bar = (label, from, to, color, note) => ({ label, left: Math.round(from * px), width: Math.max(4, Math.round((to - from) * px)), color, note });
+    return {
+      badges: [[1, 100, 140], [2, 112, 13], [5, 440, 36], [4, 520, 36], [3, 601, 36], [6, 272, 33], [7, 166, 77], [8, 212, 121], [9, 590, 78], [10, 300, 146]].map(a => ({ n: a[0], x: a[1], y: a[2] })),
+      rows: [
+        bar('Sfondo', 0, 0, '#EAF1F5', 'Cambio istantaneo a t = 0 (una dissolvenza richiederebbe due layer a tutto schermo)'),
+        bar('Posizione', 0, 0, '#EAF1F5', 'Il segmento attivo salta, nessuna animazione'),
+        bar('Timer', 0, 0, '#EAF1F5', 'Torna a 640 px'),
+        bar('Nome uscente', 0, 120, '#00E5FF', 'y 58 → 42 (−16), opa 255 → 0, ease-in'),
+        bar('Nome entrante', 60, 200, '#35D94B', 'y 74 → 58 (+16 → 0), opa 0 → 255, ease-out'),
+        bar('Prec. / succ.', 0, 120, '#8F9CA3', 'Testo nuovo da opa 0 → 191, ease-out, senza movimento'),
+        bar('Preset WLED', 300, 300, '#E03A2F', 'Inviato 300 ms dopo l’ultima pressione')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
