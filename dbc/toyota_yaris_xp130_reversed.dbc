@@ -105,7 +105,7 @@ BO_ 1570 LIGHT_STALK: 8 XXX
  SG_ FRONT_FOG : 27|1@0+ (1,0) [0|1] "" XXX
  SG_ AUTO_HIGH_BEAM : 37|1@0+ (1,0) [0|1] "" XXX
 
-CM_ BO_ 1570 "CONFIRMED PRESENT; LOW_BEAM/PARKING_LIGHT toggled 0/1 during the log, plausible.";
+CM_ BO_ 1570 "CONFIRMED on the car (2026-12-04, stalk swept off/parking/low/high/flash/off, payload logged on every change). ~1 Hz, plus an immediate frame on every change. byte[3]: PARKING_LIGHT (bit 28) set in parking, low and high; LOW_BEAM (bit 29) set in low and high; HIGH_BEAM (bit 30) set in high AND while flashing (the two are indistinguishable here). byte[2]: bit 19 set whenever any light is on, bit 22 only in parking, bit 23 with low or high beam. Bit 15 (byte[1] bit 7) toggles on every frame regardless of the stalk: ignore it. Observed payloads: off 12 80 00 00, parking 12 80 48 10, low 12 00 88 30, high 12 80 88 70 (bytes 0-3, rest 00). FRONT_FOG and AUTO_HIGH_BEAM never changed (not fitted / not exercised).";
 
 BO_ 1560 COMBO_METER_0x34: 8 XXX
  SG_ TEMP_RAW : 24|8@0+ (1,0) [0|255] "" XXX
