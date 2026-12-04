@@ -210,7 +210,7 @@ void linkTask(void *) {
 
 } // namespace
 
-void begin(const char *wledSsid) {
+void begin(const char *wledSsid, int core, unsigned priority) {
     g_ssid = wledSsid;
     g_seq = esp_random(); // WLED ignores a repeat of its last sequence: never restart at a fixed value
 
@@ -223,7 +223,8 @@ void begin(const char *wledSsid) {
     esp_now_register_send_cb(onSent);
     Serial.printf("[ambient] this board: %s (add it to WLED's Linked MACs)\n", WiFi.macAddress().c_str());
 
-    xTaskCreate(linkTask, "ambient", 4096, nullptr, 3, &g_task);
+    xTaskCreatePinnedToCore(linkTask, "ambient", 4096, nullptr, priority, &g_task,
+                            core < 0 ? tskNO_AFFINITY : static_cast<BaseType_t>(core));
 }
 
 void sendScene(uint8_t code) { g_pendingScene = code; }
