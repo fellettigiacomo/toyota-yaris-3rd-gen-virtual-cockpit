@@ -14,19 +14,20 @@ struct Scene {
 };
 
 constexpr Scene kScenes[] = {
-    {"BIANCO CALDO", 30, 0xFFB46B, 0xFF8A3D}, // warm
-    {"GHIACCIO", 31, 0xDDF2FF, 0x8EC9FF}, // ice
-    {"HYBRID", 32, 0x2E7BFF, 0x00C2FF}, // hybrid
-    {"GR", 33, 0xFF1E1E, 0x8A0000}, // gr
-    {"AURORA", 34, 0x00FF9C, 0x7A3CFF}, // aurora
-    {"OCEANO", 35, 0x0047AB, 0x00B3B3}, // ocean
-    {"RESPIRO", 36, 0x7A3CFF, 0x2A0F5C}, // breathe
-    {"SPENTO", 37, 0x1A1A1A, 0x000000}, // off
+    {"RIVIERA", 30, 0x7BFBEC, 0x0081BE}, // riviera
+    {"VELVET DRIVE", 31, 0x5600FF, 0xFF0000}, // velvet
+    {"NORTHERN DRIVE", 32, 0x00C817, 0x01052D}, // northern
+    {"REDLINE", 33, 0xF20C08, 0x1A0000}, // redline
+    {"SPECTRUM", 34, 0xFF0040, 0x4000FF}, // spectrum
+    {"WARM GLOW", 35, 0xFFBEBE, 0x7A4A4A}, // warm
+    {"OFF", 36, 0x1A1A1A, 0x000000}, // off
 };
 constexpr int kCount = sizeof(kScenes) / sizeof(kScenes[0]);
 constexpr int kDefault = 0; // what WLED's boot playlist ends on
 
 constexpr uint8_t kCodeDay = 200;
 constexpr uint8_t kCodeNight = 201;
+constexpr uint8_t kCodeWelcome = 210;   // only if scenes.json defines the event
+constexpr uint8_t kCodeFarewell = 211;
 
 } // namespace AmbientScenes

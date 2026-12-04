@@ -11,10 +11,10 @@
 // Selecting a scene previews it on the LEDs after kPreviewDelayMs without
 // further changes, so scrolling past three scenes sends only the fourth.
 //
-// Brightness follows the headlights: WLED boots at its own default (day);
-// night is sent once the lights have been on for kHeadlightHoldMs, day again
-// once they have been off as long. Nothing is sent during the first
-// kWelcomeMs, to let WLED's welcome animation play out.
+// Brightness follows the headlights: night once they have been on for
+// kHeadlightHoldMs, day again once they have been off as long. WLED boots at
+// its own brightness, so the current level is always sent once, as soon as
+// the first kWelcomeMs (WLED's welcome animation) are over.
 //
 // Call tick() regularly (every UI update is fine), from one task.
 namespace AmbientControl {
@@ -29,5 +29,8 @@ void prev();
 
 void setHeadlights(bool on); // raw signal; debounced here
 bool night();                // night brightness requested
+
+void farewell();             // car switched off: WLED's goodbye playlist
+void welcome();              // replay WLED's welcome playlist (bench)
 
 } // namespace AmbientControl
