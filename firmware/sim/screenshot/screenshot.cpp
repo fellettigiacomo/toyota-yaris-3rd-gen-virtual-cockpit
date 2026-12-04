@@ -256,7 +256,7 @@ void sceneAmbient() {
     AmbientLink::simSetLinkStatus(AmbientLink::Status::NoAck);
     for (int i = 0; i < 3; i++) press(Event::HookDownShort, 300);
     runFor(500);
-    dump("09_ambient_warm_glow_no_response");
+    dump("09_ambient_white_no_response");
 
     AmbientLink::simSetLinkStatus(AmbientLink::Status::Ok);
     g_state.low_beam = false;

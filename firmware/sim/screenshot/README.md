@@ -29,7 +29,7 @@ it is to actually drive the distance.
 | `04_gmeter.png` | Trail-braking into a right-hander, after a drive that fills the peaks |
 | `07_ambient_riviera.png` | LED screen opened with a long MODE: the default scene, WLED connected |
 | `08_ambient_northern_night_searching.png` | Two scenes on, low beam on (moon), WLED being searched for |
-| `09_ambient_warm_glow_no_response.png` | The lightest scene, WLED not answering |
+| `09_ambient_white_no_response.png` | The lightest scene, WLED not answering |
 | `10_ambient_off.png` | OFF: dark background, muted name |
 
 ## Notes on the scenes
