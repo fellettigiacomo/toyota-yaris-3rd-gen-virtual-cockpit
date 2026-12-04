@@ -19,6 +19,8 @@ is one "button" code that WLED looks up in its `/remote.json`.
 | 30 + i | scene i of `scenes.json` (WLED preset, or off) |
 | 200 | day brightness |
 | 201 | night brightness (headlights on for 2.5 s) |
+| 210 | welcome event (`events.welcome` preset) |
+| 211 | farewell event (`events.farewell` preset), on car off |
 
 WLED's own WiZmote buttons (1–3, 8–9, 16–22, 100–103) are kept clear of, so a
 code missing from `remote.json` never falls through to one of them.

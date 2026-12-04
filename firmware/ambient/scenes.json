@@ -8,7 +8,7 @@
     { "id": "northern", "name": "NORTHERN DRIVE", "preset": 4, "colors": ["#00C817", "#01052D"], "_wled": "Flow, palette Aurora" },
     { "id": "redline",  "name": "REDLINE",        "preset": 5, "colors": ["#F20C08", "#1A0000"], "_wled": "Flow, palette Red Flash" },
     { "id": "spectrum", "name": "SPECTRUM",       "preset": 6, "colors": ["#FF0040", "#4000FF"], "_wled": "Rainbow" },
-    { "id": "warm",     "name": "WARM GLOW",      "preset": 7, "colors": ["#FFBEBE", "#7A4A4A"], "_wled": "Solid" },
+    { "id": "warm",     "name": "WARM GLOW",      "preset": 7, "colors": ["#FF9329", "#6B2E05"], "_wled": "Solid, 255,147,41" },
     { "id": "off",      "name": "OFF",            "off": true, "colors": ["#1A1A1A", "#000000"] }
   ],
   "events": {
