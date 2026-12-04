@@ -90,8 +90,10 @@ lasciando quelli esistenti (`f22b63891db4`, `188b0e923644`).
 - `0x622 LIGHT_STALK` (vedi `dbc/toyota_yaris_xp130_reversed.dbc`): risultati
   del dump in auto (2026-12-04): posizione = bit 28, anabbaglianti = bit 29,
   abbaglianti = bit 30 (il lampeggio li accende uguale); il bit 15 cambia a
-  ogni frame e va ignorato. Dettagli in `re/docs/signal_findings.md`. Considera "buio" = **[DA COMPILARE: es.
-  posizione OR anabbaglianti]**.
+  ogni frame e va ignorato. Dettagli in `re/docs/signal_findings.md`.
+  Considera "buio" = **anabbaglianti (bit 29)**: è acceso anche con gli
+  abbaglianti; un lampeggio breve, qualunque bit tocchi, è filtrato
+  dall'isteresi di 2,5 s. Le sole luci di posizione non contano.
 - Aggiungi il campo a `VehicleState`, decodificalo in `can_decoder.cpp`,
   aggiorna DBC e `re/docs/decoded_signals_summary.md` (da "present" a
   "confirmed", con l'evidenza).
