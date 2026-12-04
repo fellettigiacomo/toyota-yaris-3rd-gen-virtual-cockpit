@@ -27,73 +27,12 @@ constexpr float kFuelTankLitres = 36.0f;
 
 // 0x247 HSI_ZONE (byte[0]) values -- the sign source for HSI_VALUE, see the
 // 0x247 case below.
+// Not the whole encoding: a hard-acceleration drive also showed zones 8, 9
+// and 14, not decoded yet (a USB dump of such a drive is the way to study them).
 constexpr uint8_t kHsiZoneZeroInGear = 4;  // in gear, needle at rest
 constexpr uint8_t kHsiZoneInactive = 6;    // P/R, gauge inactive
 constexpr uint8_t kHsiZoneDrive = 12;      // ECO/PWR side (positive)
 constexpr uint8_t kHsiZoneCharge = 15;     // CHG side (negative)
-
-// --- HSI byte[0] survey (temporary instrumentation) ---------------------
-// Both capture sessions only ever showed byte[0] taking four values
-// (4/6/12/15, n=34109, zero exceptions), which is the model the zone-based
-// sign decode below was built on and which dbc/ and re/docs/ still state as
-// fact. The car disagrees: a single hard-acceleration drive produced zones
-// 8, 9 and 14 as well. So the four-value enum is not the whole encoding,
-// and one sample per zone is nowhere near enough to rebuild it.
-//
-// This surveys the real joint distribution instead -- per byte[0] value,
-// how many frames and what raw range -- and dumps the table only when it
-// has learned something new, so a 42.5 Hz message costs a handful of lines
-// per drive and then goes quiet. Remove this once byte[0] is understood and
-// the zones are encoded explicitly.
-struct HsiZoneStat {
-    uint16_t count;
-    uint8_t rawMin;
-    uint8_t rawMax;
-};
-HsiZoneStat g_hsiSurvey[256] = {};
-bool g_hsiSurveyDirty = false;
-uint32_t g_hsiSurveyLastDumpMs = 0;
-constexpr uint32_t kHsiSurveyPeriodMs = 10000;
-
-// Recording side: runs per frame, inside the decoder's critical section, so
-// it stays pure bookkeeping -- no printing, no blocking calls.
-void surveyHsi(uint8_t zone, uint8_t raw) {
-    HsiZoneStat &st = g_hsiSurvey[zone];
-    if (st.count == 0) {
-        st.rawMin = raw;
-        st.rawMax = raw;
-        g_hsiSurveyDirty = true;
-    } else if (raw < st.rawMin) {
-        st.rawMin = raw;
-        g_hsiSurveyDirty = true;
-    } else if (raw > st.rawMax) {
-        st.rawMax = raw;
-        g_hsiSurveyDirty = true;
-    }
-    if (st.count < 0xFFFF) st.count++;
-}
-
-// Reporting side: must be called from task context with no lock held.
-// Serial is USB CDC here (ARDUINO_USB_CDC_ON_BOOT=1) and its write() blocks
-// on a FreeRTOS semaphore until the host drains the buffer, which is illegal
-// inside taskENTER_CRITICAL() -- interrupts are off, so nothing can drain it.
-// Only the same task that calls surveyHsi() may call this, which is what
-// makes the unlocked read of the table safe.
-void dumpHsiSurveyIfDue() {
-    uint32_t now = millis();
-    if (!g_hsiSurveyDirty || now - g_hsiSurveyLastDumpMs < kHsiSurveyPeriodMs) return;
-    if (UsbDump::active()) return; // kept for later: 100+ console lines would only bury the dump
-    g_hsiSurveyLastDumpMs = now;
-    g_hsiSurveyDirty = false;
-    Serial.println("[can_decoder] HSI byte[0] survey -- zone: frames raw[min..max]");
-    for (int z = 0; z < 256; z++) {
-        if (g_hsiSurvey[z].count == 0) continue;
-        Serial.printf("[can_decoder]   zone %3d: %5u frames, raw %3u..%3u\n", z,
-                      static_cast<unsigned>(g_hsiSurvey[z].count),
-                      static_cast<unsigned>(g_hsiSurvey[z].rawMin),
-                      static_cast<unsigned>(g_hsiSurvey[z].rawMax));
-    }
-}
 
 // Per-signal byte/bit extraction below was cross-validated against
 // dbc/toyota_yaris_xp130_reversed.dbc using cantools, decoding both real
@@ -166,7 +105,6 @@ void decodeIntoState(VehicleState &state, uint32_t id, const uint8_t *d, uint8_t
                 // full-PWR reading into full CHG on the car.
                 uint8_t zone = d[0];
                 uint8_t raw = d[1];
-                surveyHsi(zone, raw);
                 switch (zone) {
                     case kHsiZoneCharge: // CHG, the one confirmed-negative zone
                         // Two's complement, hard-clamped at -100 = raw 156.
@@ -392,7 +330,6 @@ void canRxTask(void *) {
             framesInWindow++;
         }
 
-        dumpHsiSurveyIfDue(); // outside the critical section: it prints
         pollAlerts();
 
         uint64_t nowUs = esp_timer_get_time();
@@ -485,7 +422,6 @@ VehicleState getSnapshot() {
         UsbDump::push(f.id, f.id > 0x7FF, false, f.dlc, f.data);
         g_nextIdx++;
     }
-    dumpHsiSurveyIfDue();
 
     g_demoState.usb_dump = UsbDump::active();
     // The replayed log has gaps of its own (missed frames, a hole of over a

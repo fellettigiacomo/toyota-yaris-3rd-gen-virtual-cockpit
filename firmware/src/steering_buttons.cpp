@@ -41,10 +41,7 @@ Button classify(uint32_t mv) {
     return Button::None;
 }
 
-void emit(Event event, uint32_t mv) {
-    Serial.printf("steering: %s (%u mV)\n", eventName(event), static_cast<unsigned>(mv));
-    xQueueSend(g_events, &event, 0);
-}
+void emit(Event event) { xQueueSend(g_events, &event, 0); }
 
 Event shortEvent(Button button) {
     switch (button) {
@@ -78,7 +75,7 @@ void samplingTask(void *) {
         if (candidateCount >= kStableSamples && candidate != stable) {
             // The held button is let go (or, rarely, another one takes over
             // without the line returning to idle): its short press is now known.
-            if (stable != Button::None && !longFired) emit(shortEvent(stable), mv);
+            if (stable != Button::None && !longFired) emit(shortEvent(stable));
             stable = candidate;
             pressedAt = xTaskGetTickCount();
             longFired = false;
@@ -87,7 +84,7 @@ void samplingTask(void *) {
         if (stable == Button::Mode && !longFired &&
             xTaskGetTickCount() - pressedAt >= pdMS_TO_TICKS(kLongPressMs)) {
             longFired = true;
-            emit(Event::ModeLong, mv);
+            emit(Event::ModeLong);
         }
 
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(STEERING_SAMPLE_PERIOD_MS));
