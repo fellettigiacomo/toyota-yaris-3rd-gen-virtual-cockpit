@@ -47,12 +47,12 @@ See [`capture_survey.md`](capture_survey.md) for the signals added by the sweep 
 | ~~Coolant temperature~~ | `0x618` | `TEMP_RAW` | in doubt: falls again after the car stops in `session_0047`; see `capture_survey.md` |
 | Second temperature (oil/CVT/HV pack?) | `0x3B9` | `TEMP2_RAW` | correlates with elapsed time and coolant temp |
 | Longitudinal accel/torque demand | `0x320` | `ACCEL_DEMAND` | signed, positive on acceleration, negative on braking/coast |
+| Parking / low / high beam | `0x622` | `PARKING_LIGHT` / `LOW_BEAM` / `HIGH_BEAM` | bits 28/29/30, confirmed on the car by sweeping the stalk; flash = high beam; fog/AHB not exercised |
 | Fuel consumption counter | `0x3A0` | `FUEL_COUNTER_RAW` | decrements with ICE-on runtime, NOT a tank-level gauge; likely low byte of a wider register |
 
 ## Present but not independently validated (inherited from opendbc, message exists at expected layout)
 
 - `0x620 SEATS_DOORS` — door open / seatbelt bits
-- `0x622 LIGHT_STALK` — headlight/fog/auto-high-beam bits
 - `0x399 PCM_CRUISE_SM` — cruise control state
 - `0x3B7 ESP_CONTROL` — traction/VSC disable, brake lights
 

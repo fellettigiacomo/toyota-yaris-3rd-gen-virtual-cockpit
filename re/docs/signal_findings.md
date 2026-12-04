@@ -258,6 +258,24 @@ quantum ≈10–30 mL — most likely the low byte of a wider register, since a
 wrap 255→0 has not yet been observed (would need a ≥30 min log to confirm).
 Use it for instantaneous consumption, not as an absolute level.
 
+## 0x622 LIGHT_STALK — confirmed on the car (2026-12-04)
+
+Stalk swept off → parking → low → high → low → flash → parking → off, with
+the payload printed on every change. The frame comes ~1 Hz plus once
+immediately on every change.
+
+| Stalk | bytes 0–3 | PARKING (28) | LOW (29) | HIGH (30) |
+|---|---|---|---|---|
+| off | `12 80 00 00` | 0 | 0 | 0 |
+| parking | `12 80 48 10` | 1 | 0 | 0 |
+| low | `12 00 88 30` | 1 | 1 | 0 |
+| high | `12 80 88 70` | 1 | 1 | 1 |
+
+- Flash-to-pass sets HIGH_BEAM exactly like high beam: not distinguishable.
+- byte[2]: bit 19 = any light on, bit 22 = parking only, bit 23 = low/high.
+- Bit 15 (byte[1] bit 7) toggles every frame regardless of the stalk.
+- FRONT_FOG / AUTO_HIGH_BEAM never changed (not fitted or not exercised).
+
 ## Present but not independently validated
 
 Inherited from opendbc at their documented layout; message exists at the
@@ -265,8 +283,6 @@ expected ID but the specific bits were not exercised during capture:
 
 - `0x620 SEATS_DOORS` — door open / seatbelt bits (seatbelt toggled 0/1;
   doors never opened during the drive)
-- `0x622 LIGHT_STALK` — headlight/fog/auto-high-beam bits (low
-  beam/parking light toggled, plausible)
 - `0x399 PCM_CRUISE_SM` — cruise control state (all-zero, never engaged)
 - `0x3B7 ESP_CONTROL` — traction/VSC disable, brake lights (all-zero, no
   VSC/TC intervention during this calm drive)

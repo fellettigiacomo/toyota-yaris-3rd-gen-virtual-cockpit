@@ -55,10 +55,12 @@ lasciando quelli esistenti (`f22b63891db4`, `188b0e923644`).
 
 - Soglie misurate in auto (mV sul GPIO4, partitore 10k + 1k come da
   `steering_buttons.h`):
-  - riposo: **[DA COMPILARE] mV**
-  - MODE: **[DA COMPILARE] mV**
-  - tasto sopra (aggancia, "su"): **[DA COMPILARE] mV**
-  - tasto sotto (riaggancia, "giù"): **[DA COMPILARE] mV**
+  - riposo: **~2906 mV**
+  - MODE: **~90–117 mV**
+  - tasto sopra (aggancia, "su"): **~223–257 mV**
+  - tasto sotto (riaggancia, "giù"): **~468–474 mV**
+  (misurati il 2026-12-04, più pressioni per tasto; soglie a metà provate in
+  auto: MODE < 160, sopra < 350, sotto < 1700, riposo sopra.)
   Metti le soglie a metà strada tra livelli vicini.
 - Eventi: `ModeShort`, `ModeLong`, `HookUpShort`, `HookDownShort` (lunghi dei
   tasti telefono non servono per ora). Il lungo (~700 ms) scatta mentre il
@@ -86,8 +88,9 @@ lasciando quelli esistenti (`f22b63891db4`, `188b0e923644`).
 
 ### 3. Fari → luminosità (LED e display)
 - `0x622 LIGHT_STALK` (vedi `dbc/toyota_yaris_xp130_reversed.dbc`): risultati
-  del dump in auto: **[DA COMPILARE: quali bit cambiano per posizione /
-  anabbaglianti / abbaglianti]**. Considera "buio" = **[DA COMPILARE: es.
+  del dump in auto (2026-12-04): posizione = bit 28, anabbaglianti = bit 29,
+  abbaglianti = bit 30 (il lampeggio li accende uguale); il bit 15 cambia a
+  ogni frame e va ignorato. Dettagli in `re/docs/signal_findings.md`. Considera "buio" = **[DA COMPILARE: es.
   posizione OR anabbaglianti]**.
 - Aggiungi il campo a `VehicleState`, decodificalo in `can_decoder.cpp`,
   aggiorna DBC e `re/docs/decoded_signals_summary.md` (da "present" a
