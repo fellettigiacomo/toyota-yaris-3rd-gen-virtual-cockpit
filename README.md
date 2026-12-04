@@ -52,15 +52,32 @@ seconds the board stays powered.
 
 ![Trip summary](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/06_trip_summary.png?raw=true)
 
+**Ambient LEDs** — hold MODE to open it over any screen. The phone buttons
+on the wheel scroll the cabin-LED scenes (up = previous, down = next, a tap
+works too), and each one reaches the LEDs a moment after the last press.
+Short MODE, or five seconds without a press, closes it. Top right: the link
+to the LED controller and, with the low beam on, a moon for the night
+brightness; the LEDs and the display both dim at night. When the car is
+switched off the LEDs play their goodbye.
+
+![Ambient LEDs](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/07_ambient_riviera.png?raw=true)
+![Ambient LEDs at night](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/08_ambient_northern_night_searching.png?raw=true)
+
 ## Hardware
 
 - Waveshare ESP32-S3-Touch-LCD-3.49 (640×172 strip, onboard QMI8658 IMU)
 - SN65HVD230 CAN transceiver — wiring in
   [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md)
-- Steering-wheel MODE button: not on the CAN bus, so the radio's SW2 wire is
-  moved to GPIO4 with a 10 kΩ pull-up and a 1 kΩ series resistor — wiring in
-  [`firmware/src/steering_buttons.h`](firmware/src/steering_buttons.h), how
-  it was traced in [`re/mode-button-test/`](re/mode-button-test/README.md)
+- Steering-wheel MODE and phone buttons: not on the CAN bus, so the radio's
+  SW2 wire is moved to GPIO4 with a 10 kΩ pull-up and a 1 kΩ series
+  resistor, and the three buttons are told apart by voltage — wiring and
+  levels in [`firmware/src/steering_buttons.h`](firmware/src/steering_buttons.h),
+  how it was traced in [`re/mode-button-test/`](re/mode-button-test/README.md)
+- Cabin LEDs: 40 LEDs on a stock WLED controller, powered from the radio's
+  USB. The cockpit talks to it over ESP-NOW as a WiZmote remote, no WiFi
+  network involved; add the MAC the cockpit prints at boot
+  (`[ambient] this board: ...`) to WLED's Linked MACs. Scenes, codes and the
+  WLED setup in [`firmware/ambient/README.md`](firmware/ambient/README.md)
 
 ## Build
 

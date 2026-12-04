@@ -27,6 +27,10 @@ it is to actually drive the distance.
 | `02_energy_flow.png` | Hybrid drive — engine and motor both driving the wheels |
 | `03_efficiency.png` | ~2 km covered, 72% of it electric |
 | `04_gmeter.png` | Trail-braking into a right-hander, after a drive that fills the peaks |
+| `07_ambient_riviera.png` | LED screen opened with a long MODE: the default scene, WLED connected |
+| `08_ambient_northern_night_searching.png` | Two scenes on, low beam on (moon), WLED being searched for |
+| `09_ambient_warm_glow_no_response.png` | The lightest scene, WLED not answering |
+| `10_ambient_off.png` | OFF: dark background, muted name |
 
 ## Notes on the scenes
 
@@ -45,7 +49,9 @@ have to satisfy the same logic the car does:
   which way is forward, and fill the peak tiles — exactly as it would in the
   car.
 - **Screens are cycled through the real BOOT-button path**, debounce included,
-  rather than by reaching into `AppUi`'s internals.
+  rather than by reaching into `AppUi`'s internals. The LED screen is opened
+  and scrolled the same way, with the steering-wheel events the sampling task
+  would queue (`../steering_buttons_sim.cpp`).
 
 This is why the renderer is worth having beyond documentation: it exercises
 the parts that are otherwise only testable in a moving car. It has already
