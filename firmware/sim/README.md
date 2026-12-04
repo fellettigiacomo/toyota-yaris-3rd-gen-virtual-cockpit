@@ -37,6 +37,12 @@ cmake -B build -DCMAKE_PREFIX_PATH=$(brew --prefix)
 - The drive log loops automatically (~5.7 minutes/lap) and includes real
   EV/regen/charge/cruise/kick-down transitions, so the energy-flow arrows
   should visibly change direction and color as it plays.
+- Steering wheel: **M** is a short MODE press (next screen), **L** a long one
+  (opens the ambient-LED screen), **UP** / **DOWN** the phone buttons (previous
+  / next scene while it is open). **N** turns the low beam on and off (night
+  after 2.5 s: moon on the LED screen), **W** cycles the WLED link state
+  (connected / searching / no response). `ambient_link_sim.cpp` prints the
+  ESP-NOW commands instead of sending them; `AmbientControl` is the real one.
 - Close the window (or Cmd+Q) to quit.
 
 ## Caveat
