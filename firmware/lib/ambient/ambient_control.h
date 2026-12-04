@@ -3,8 +3,8 @@
 #include <cstdint>
 
 // What the ambient LEDs should be doing, decided here and sent through
-// AmbientLink. No UI and no input handling: the cockpit (steering buttons,
-// LED screen) and the bench board (BOOT button) both drive this.
+// AmbientLink. No UI and no input handling: the cockpit's steering buttons
+// and LED screen drive this.
 //
 // Scenes: the current one starts as AmbientScenes::kDefault, which is where
 // WLED's boot playlist ends too, so the two agree without a word sent.
@@ -31,6 +31,5 @@ void setHeadlights(bool on); // raw signal; debounced here
 bool night();                // night brightness requested
 
 void farewell();             // car switched off: WLED's goodbye playlist
-void welcome();              // replay WLED's welcome playlist (bench)
 
 } // namespace AmbientControl

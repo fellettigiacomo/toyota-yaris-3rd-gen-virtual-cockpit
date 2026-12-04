@@ -42,12 +42,8 @@ void begin(const char *wledSsid, int core = -1, unsigned priority = 3);
 
 void sendScene(uint8_t code);      // replaces a scene not sent yet
 void sendBrightness(uint8_t code); // replaces a brightness not sent yet
-void sendRaw(uint8_t code);        // bench/debug: any code
 
 Status status();
-int channel();                  // 0 until found
-bool peerMac(uint8_t out[6]);   // false until found
-void rescan();                  // forget WLED and search again
 const char *statusName(Status s);
 
 } // namespace AmbientLink

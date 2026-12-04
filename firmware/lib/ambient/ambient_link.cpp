@@ -46,13 +46,10 @@ constexpr uint32_t kRescanSilenceMs = 20000; // silence -> scan again, then this
 constexpr int16_t kEmpty = -1;
 std::atomic<int16_t> g_pendingScene{kEmpty};
 std::atomic<int16_t> g_pendingBri{kEmpty};
-std::atomic<int16_t> g_pendingRaw{kEmpty};
 
 std::atomic<Status> g_status{Status::Searching};
 std::atomic<int> g_channel{0};
-std::atomic<bool> g_rescan{false};
 uint8_t g_peer[6] = {};
-portMUX_TYPE g_peerMux = portMUX_INITIALIZER_UNLOCKED;
 
 const char *g_ssid = "";
 uint32_t g_seq = 0;
@@ -69,7 +66,6 @@ void onSent(const uint8_t *, esp_now_send_status_t st) {
 }
 
 bool findWled() {
-    Serial.printf("[ambient] scanning for \"%s\"...\n", g_ssid);
     int n = WiFi.scanNetworks(false, true, false, kScanMsPerChannel);
     bool found = false;
     for (int i = 0; i < n && !found; i++) {
@@ -78,9 +74,7 @@ bool findWled() {
         const uint8_t *bssid = WiFi.BSSID(i);
 
         esp_now_del_peer(g_peer); // harmless if absent
-        portENTER_CRITICAL(&g_peerMux);
         memcpy(g_peer, bssid, 6);
-        portEXIT_CRITICAL(&g_peerMux);
 
         esp_wifi_set_channel(static_cast<uint8_t>(ch), WIFI_SECOND_CHAN_NONE);
         esp_now_peer_info_t peer = {};
@@ -94,11 +88,8 @@ bool findWled() {
         }
         g_channel = ch;
         found = true;
-        Serial.printf("[ambient] WLED at %02X:%02X:%02X:%02X:%02X:%02X, channel %d, %d dBm\n", g_peer[0],
-                      g_peer[1], g_peer[2], g_peer[3], g_peer[4], g_peer[5], ch, WiFi.RSSI(i));
     }
     WiFi.scanDelete();
-    if (!found) Serial.println("[ambient] not found");
     return found;
 }
 
@@ -111,30 +102,21 @@ bool sendOnce(const uint8_t *data, size_t len) {
 }
 
 // Sends `len` bytes, retrying until the radio reports an ack or kGiveUpMs
-// passes. Returns the number of tries it took, 0 if none was acknowledged.
-int sendRetried(const uint8_t *data, size_t len, uint32_t &elapsedMs) {
+// passes. True if acknowledged.
+bool sendRetried(const uint8_t *data, size_t len) {
     uint32_t start = millis();
-    int tries = 0;
     do {
-        tries++;
-        if (sendOnce(data, len)) {
-            elapsedMs = millis() - start;
-            return tries;
-        }
+        if (sendOnce(data, len)) return true;
         vTaskDelay(pdMS_TO_TICKS(kRetryGapMs));
     } while (millis() - start < kGiveUpMs);
-    elapsedMs = millis() - start;
-    return 0;
+    return false;
 }
 
 // Presence check: a 1-byte frame. WLED drops it (too short for any of its
 // ESP-NOW formats), but the radio still acknowledges it.
 bool probe() {
     static const uint8_t kProbe[1] = {0x00};
-    uint32_t ms = 0;
-    int tries = sendRetried(kProbe, sizeof(kProbe), ms);
-    if (tries > 1) Serial.printf("[ambient] heartbeat ok (try %d, %lu ms)\n", tries, static_cast<unsigned long>(ms));
-    return tries > 0;
+    return sendRetried(kProbe, sizeof(kProbe));
 }
 
 // One command, retried with the same sequence number (WLED drops a repeat of
@@ -149,13 +131,7 @@ bool sendCode(uint8_t code) {
     p.dt2 = 0x01;
     p.batLevel = 100;
 
-    uint32_t ms = 0;
-    int tries = sendRetried(reinterpret_cast<const uint8_t *>(&p), sizeof(p), ms);
-    if (tries > 0)
-        Serial.printf("[ambient] code %u ok (try %d, %lu ms)\n", code, tries, static_cast<unsigned long>(ms));
-    else
-        Serial.printf("[ambient] code %u: no ack for %lu ms, will retry\n", code, static_cast<unsigned long>(ms));
-    return tries > 0;
+    return sendRetried(reinterpret_cast<const uint8_t *>(&p), sizeof(p));
 }
 
 // Puts an unacknowledged command back, unless a newer one of its kind came in.
@@ -170,18 +146,11 @@ void linkTask(void *) {
     uint32_t lastScanMs = 0;
 
     auto contact = [&] {
-        if (g_status == Status::NoAck)
-            Serial.printf("[ambient] WLED answering again after %lu ms\n",
-                          static_cast<unsigned long>(millis() - lastContactMs));
         g_status = Status::Ok;
         lastContactMs = millis();
     };
 
     for (;;) {
-        if (g_rescan.exchange(false)) {
-            g_channel = 0;
-            g_status = Status::Searching;
-        }
         if (g_channel == 0) {
             if (!findWled()) {
                 vTaskDelay(pdMS_TO_TICKS(kRescanDelayMs));
@@ -196,7 +165,7 @@ void linkTask(void *) {
         // Which slot did it come from? Needed to put it back on failure.
         std::atomic<int16_t> *slot = nullptr;
         int16_t code = kEmpty;
-        for (auto *s : {&g_pendingScene, &g_pendingBri, &g_pendingRaw}) {
+        for (auto *s : {&g_pendingScene, &g_pendingBri}) {
             code = s->exchange(kEmpty);
             if (code != kEmpty) {
                 slot = s;
@@ -219,10 +188,7 @@ void linkTask(void *) {
         }
 
         uint32_t silentMs = millis() - lastContactMs;
-        if (silentMs >= kLostMs && g_status != Status::NoAck) {
-            Serial.printf("[ambient] no answer for %lu ms\n", static_cast<unsigned long>(silentMs));
-            g_status = Status::NoAck;
-        }
+        if (silentMs >= kLostMs) g_status = Status::NoAck;
         if (silentMs >= kRescanSilenceMs && millis() - lastScanMs >= kRescanSilenceMs) {
             // Has WLED moved channel? Keep the old one if it is not seen.
             lastScanMs = millis();
@@ -246,7 +212,11 @@ void begin(const char *wledSsid, int core, unsigned priority) {
         return;
     }
     esp_now_register_send_cb(onSent);
-    Serial.printf("[ambient] this board: %s (add it to WLED's Linked MACs)\n", WiFi.macAddress().c_str());
+    // WiFi.macAddress() can still read zeros this early: ask the driver.
+    uint8_t mac[6] = {};
+    esp_wifi_get_mac(WIFI_IF_STA, mac);
+    Serial.printf("[ambient] this board: %02X:%02X:%02X:%02X:%02X:%02X (add it to WLED's Linked MACs)\n", mac[0],
+                  mac[1], mac[2], mac[3], mac[4], mac[5]);
 
     xTaskCreatePinnedToCore(linkTask, "ambient", 4096, nullptr, priority, &g_task,
                             core < 0 ? tskNO_AFFINITY : static_cast<BaseType_t>(core));
@@ -254,20 +224,8 @@ void begin(const char *wledSsid, int core, unsigned priority) {
 
 void sendScene(uint8_t code) { g_pendingScene = code; }
 void sendBrightness(uint8_t code) { g_pendingBri = code; }
-void sendRaw(uint8_t code) { g_pendingRaw = code; }
 
 Status status() { return g_status; }
-int channel() { return g_channel; }
-
-bool peerMac(uint8_t out[6]) {
-    if (g_channel == 0) return false;
-    portENTER_CRITICAL(&g_peerMux);
-    memcpy(out, g_peer, 6);
-    portEXIT_CRITICAL(&g_peerMux);
-    return true;
-}
-
-void rescan() { g_rescan = true; }
 
 const char *statusName(Status s) {
     switch (s) {

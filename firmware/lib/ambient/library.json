@@ -1,7 +1,7 @@
 {
   "name": "ambient",
   "version": "0.1.0",
-  "description": "ESP-NOW control of a WLED ambient-LED controller (WiZmote packets + remote.json). Shared by the cockpit and the bench board.",
+  "description": "ESP-NOW control of a WLED ambient-LED controller (WiZmote packets + remote.json).",
   "frameworks": "arduino",
   "platforms": "espressif32"
 }

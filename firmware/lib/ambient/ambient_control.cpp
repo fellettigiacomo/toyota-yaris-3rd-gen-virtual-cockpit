@@ -36,7 +36,6 @@ void tick() {
     if (g_sceneDirty && now - g_sceneChangedMs >= kPreviewDelayMs) {
         g_sceneDirty = false;
         AmbientLink::sendScene(AmbientScenes::kScenes[g_scene].code);
-        Serial.printf("[ambient] scene -> %s\n", AmbientScenes::kScenes[g_scene].name);
     }
 
     if (g_lightsRaw != g_night && now - g_lightsChangedMs >= kHeadlightHoldMs) g_night = g_lightsRaw;
@@ -45,7 +44,6 @@ void tick() {
         g_briSent = true;
         g_nightSent = g_night;
         AmbientLink::sendBrightness(g_night ? AmbientScenes::kCodeNight : AmbientScenes::kCodeDay);
-        Serial.printf("[ambient] brightness -> %s\n", g_night ? "night" : "day");
     }
 }
 
@@ -72,18 +70,6 @@ bool night() { return g_night; }
 
 void farewell() {
     AmbientLink::sendScene(AmbientScenes::kCodeFarewell);
-    Serial.println("[ambient] farewell");
-}
-
-void welcome() {
-    // The welcome playlist ends on the default scene: follow it, and send the
-    // brightness again once it has played out.
-    g_scene = AmbientScenes::kDefault;
-    g_sceneDirty = false;
-    g_bootMs = millis();
-    g_briSent = false;
-    AmbientLink::sendScene(AmbientScenes::kCodeWelcome);
-    Serial.println("[ambient] welcome");
 }
 
 } // namespace AmbientControl
