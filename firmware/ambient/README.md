@@ -8,9 +8,8 @@ is one "button" code that WLED looks up in its `/remote.json`.
   file to edit.
 - `../scripts/gen_ambient.py` — turns it into `../lib/ambient/ambient_scenes.h`
   (firmware) and `wled/remote.json` (WLED). Re-run after every change.
-- `../lib/ambient/` — ESP-NOW link and scene/brightness logic, shared by the
-  cockpit and the bench board.
-- `../bench/ambient-c3/` — ESP32-C3 Super Mini standing in for the cockpit.
+- `../lib/ambient/` — ESP-NOW link and scene/brightness logic.
+- `../src/ui/ambient_ui.cpp` — the LED screen; its design is in `design/`.
 
 ## Codes
 
@@ -37,9 +36,11 @@ code missing from `remote.json` never falls through to one of them.
 3. **LED Preferences**: *Default brightness* = the day level (85 %), and the
    current limiter (ABL) set below what the radio's USB port gives.
 4. **WiFi Setup → ESP-NOW Wireless**: enable ESP-NOW, add the cockpit's MAC
-   (and the bench board's) to *Linked MACs*. Each board prints its MAC on
-   boot; WLED also shows the last sender under *Last device seen*. Keep the
-   AP (SSID `YARIS`) always on: the cockpit finds WLED by scanning for it.
+   to *Linked MACs*. The cockpit prints its MAC on boot; WLED also shows
+   the last sender under *Last device seen*. Keep the AP (SSID `YARIS`)
+   always on: the cockpit finds WLED by scanning for it.
+   In the car, leave the home network out of WiFi Setup: while WLED looks
+   for it, it stops answering for a second or two at a time.
 5. **remote.json**: upload `wled/remote.json` with WLED's file editor,
    `http://<wled>/edit`.
 6. **Backup**: export `presets.json` (Config → Security & Updates) into
