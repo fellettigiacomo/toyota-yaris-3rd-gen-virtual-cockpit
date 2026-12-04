@@ -19,7 +19,8 @@ uint32_t g_sceneChangedMs = 0;
 bool g_lightsRaw = false;
 uint32_t g_lightsChangedMs = 0;
 bool g_night = false;     // debounced target
-bool g_nightSent = false; // what WLED was last told (false = its boot default, day)
+bool g_briSent = false;   // a level has been sent since boot (WLED boots at its own, not ours)
+bool g_nightSent = false; // the last level sent
 uint32_t g_bootMs = 0;
 
 } // namespace
@@ -40,7 +41,8 @@ void tick() {
 
     if (g_lightsRaw != g_night && now - g_lightsChangedMs >= kHeadlightHoldMs) g_night = g_lightsRaw;
 
-    if (g_night != g_nightSent && now - g_bootMs >= kWelcomeMs) {
+    if ((!g_briSent || g_night != g_nightSent) && now - g_bootMs >= kWelcomeMs) {
+        g_briSent = true;
         g_nightSent = g_night;
         AmbientLink::sendBrightness(g_night ? AmbientScenes::kCodeNight : AmbientScenes::kCodeDay);
         Serial.printf("[ambient] brightness -> %s\n", g_night ? "night" : "day");
@@ -67,5 +69,21 @@ void setHeadlights(bool on) {
 }
 
 bool night() { return g_night; }
+
+void farewell() {
+    AmbientLink::sendScene(AmbientScenes::kCodeFarewell);
+    Serial.println("[ambient] farewell");
+}
+
+void welcome() {
+    // The welcome playlist ends on the default scene: follow it, and send the
+    // brightness again once it has played out.
+    g_scene = AmbientScenes::kDefault;
+    g_sceneDirty = false;
+    g_bootMs = millis();
+    g_briSent = false;
+    AmbientLink::sendScene(AmbientScenes::kCodeWelcome);
+    Serial.println("[ambient] welcome");
+}
 
 } // namespace AmbientControl

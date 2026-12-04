@@ -1,15 +1,18 @@
 {
-  "_comment": "Ambient LED scenes: the single source for the firmware table and WLED's remote.json. Edit, then run scripts/gen_ambient.py. 'preset' is the WLED preset ID. Order = order on screen. 'colors' are the two stops of the screen background.",
-  "default": "warm",
+  "_comment": "Ambient LED scenes: the single source for the firmware table and WLED's remote.json. Edit, then run scripts/gen_ambient.py. 'preset' is the WLED preset ID. Order = order on screen. 'colors' are the two stops of the screen background, taken from the preset's palette. 'events' are presets the cockpit fires on its own (car on/off).",
+  "default": "riviera",
   "brightness": { "day_pct": 85, "night_pct": 35, "transition_s": 2.0 },
   "scenes": [
-    { "id": "warm",    "name": "BIANCO CALDO", "preset": 1, "colors": ["#FFB46B", "#FF8A3D"] },
-    { "id": "ice",     "name": "GHIACCIO",     "preset": 2, "colors": ["#DDF2FF", "#8EC9FF"] },
-    { "id": "hybrid",  "name": "HYBRID",       "preset": 3, "colors": ["#2E7BFF", "#00C2FF"] },
-    { "id": "gr",      "name": "GR",           "preset": 4, "colors": ["#FF1E1E", "#8A0000"] },
-    { "id": "aurora",  "name": "AURORA",       "preset": 5, "colors": ["#00FF9C", "#7A3CFF"] },
-    { "id": "ocean",   "name": "OCEANO",       "preset": 6, "colors": ["#0047AB", "#00B3B3"] },
-    { "id": "breathe", "name": "RESPIRO",      "preset": 7, "colors": ["#7A3CFF", "#2A0F5C"] },
-    { "id": "off",     "name": "SPENTO",       "off": true, "colors": ["#1A1A1A", "#000000"] }
-  ]
+    { "id": "riviera",  "name": "RIVIERA",        "preset": 2, "colors": ["#7BFBEC", "#0081BE"], "_wled": "Flow, palette Beach" },
+    { "id": "velvet",   "name": "VELVET DRIVE",   "preset": 3, "colors": ["#5600FF", "#FF0000"], "_wled": "Flow, palette Analogous" },
+    { "id": "northern", "name": "NORTHERN DRIVE", "preset": 4, "colors": ["#00C817", "#01052D"], "_wled": "Flow, palette Aurora" },
+    { "id": "redline",  "name": "REDLINE",        "preset": 5, "colors": ["#F20C08", "#1A0000"], "_wled": "Flow, palette Red Flash" },
+    { "id": "spectrum", "name": "SPECTRUM",       "preset": 6, "colors": ["#FF0040", "#4000FF"], "_wled": "Rainbow" },
+    { "id": "warm",     "name": "WARM GLOW",      "preset": 7, "colors": ["#FFBEBE", "#7A4A4A"], "_wled": "Solid" },
+    { "id": "off",      "name": "OFF",            "off": true, "colors": ["#1A1A1A", "#000000"] }
+  ],
+  "events": {
+    "welcome":  { "preset": 20, "_wled": "Ignition: Launch Sequence 5 s, then Riviera. Also WLED's boot preset." },
+    "farewell": { "preset": 21, "_wled": "Last Light: Farewell Scan 3 s, then Fade Out" }
+  }
 }

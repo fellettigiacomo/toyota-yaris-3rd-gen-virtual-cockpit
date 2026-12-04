@@ -15,6 +15,8 @@ missing entry never falls through to e.g. code 2 = lights off):
     30 + i   scene i
     200      day brightness
     201      night brightness
+    210      welcome event (preset)
+    211      farewell event (preset)
 """
 
 import json
@@ -29,6 +31,7 @@ OUT_REMOTE = ROOT / "ambient" / "wled" / "remote.json"
 SCENE_CODE_BASE = 30
 CODE_DAY = 200
 CODE_NIGHT = 201
+EVENT_CODES = {"welcome": 210, "farewell": 211}
 MAX_SCENES = 100 - SCENE_CODE_BASE  # stay below WiZ smart-button codes (100+)
 
 
@@ -64,6 +67,13 @@ def main():
         remote[str(SCENE_CODE_BASE + i)] = {"cmd": cmd}
     remote[str(CODE_DAY)] = {"cmd": {"bri": pct_to_bri(cfg["brightness"]["day_pct"]), "tt": tt}}
     remote[str(CODE_NIGHT)] = {"cmd": {"bri": pct_to_bri(cfg["brightness"]["night_pct"]), "tt": tt}}
+    events = cfg.get("events", {})
+    for name in events:
+        if name not in EVENT_CODES:
+            sys.exit(f"unknown event {name!r}: known are {', '.join(EVENT_CODES)}")
+    for name, code in EVENT_CODES.items():
+        if name in events:
+            remote[str(code)] = {"cmd": {"on": True, "ps": int(events[name]["preset"])}}
 
     OUT_REMOTE.parent.mkdir(parents=True, exist_ok=True)
     OUT_REMOTE.write_text(json.dumps(remote, indent=2) + "\n")
@@ -98,6 +108,8 @@ constexpr int kDefault = {default_idx}; // what WLED's boot playlist ends on
 
 constexpr uint8_t kCodeDay = {CODE_DAY};
 constexpr uint8_t kCodeNight = {CODE_NIGHT};
+constexpr uint8_t kCodeWelcome = {EVENT_CODES["welcome"]};   // only if scenes.json defines the event
+constexpr uint8_t kCodeFarewell = {EVENT_CODES["farewell"]};
 
 }} // namespace AmbientScenes
 """)

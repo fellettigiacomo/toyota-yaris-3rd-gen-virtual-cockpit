@@ -88,6 +88,8 @@ void printHelp() {
     Serial.println("  scene N         select scene N");
     Serial.println("  next | prev     scroll scenes");
     Serial.println("  lights on|off   simulated headlights");
+    Serial.println("  welcome         replay WLED's welcome playlist");
+    Serial.println("  farewell        car-off goodbye playlist");
     Serial.println("  code N          send a raw remote.json code (0-255)");
     Serial.println("  rescan          search for WLED again");
     Serial.println("  status          link and state");
@@ -114,6 +116,10 @@ void handleLine(String line) {
     } else if (line == "lights on" || line == "lights off") {
         g_headlights = line.endsWith("on");
         AmbientControl::setHeadlights(g_headlights);
+    } else if (line == "welcome") {
+        AmbientControl::welcome();
+    } else if (line == "farewell") {
+        AmbientControl::farewell();
     } else if (line.startsWith("code ")) {
         int code = line.substring(5).toInt();
         if (code >= 0 && code <= 255) AmbientLink::sendRaw(static_cast<uint8_t>(code));
