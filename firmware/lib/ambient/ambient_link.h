@@ -32,8 +32,10 @@ enum class Status : uint8_t {
 };
 
 // Puts WiFi in station mode (never connects), starts ESP-NOW and the link
-// task. `wledSsid` is WLED's AP name.
-void begin(const char *wledSsid);
+// task. `wledSsid` is WLED's AP name. `core` pins the task (-1: any core,
+// what a single-core chip wants); the cockpit pins it away from LVGL and
+// below its CAN task, see its app_config.h.
+void begin(const char *wledSsid, int core = -1, unsigned priority = 3);
 
 void sendScene(uint8_t code);      // replaces a scene not sent yet
 void sendBrightness(uint8_t code); // replaces a brightness not sent yet
