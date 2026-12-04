@@ -15,8 +15,11 @@
 //
 // Sending: unicast, so the radio reports whether WLED acknowledged it. Each
 // command is retried with the SAME sequence number until it is (WLED drops a
-// repeat of the last sequence it took, so a retry never runs twice); after
-// kGiveUpMs of silence WLED is searched for again (it may have moved channel).
+// repeat of the last sequence it took, so a retry never runs twice). While
+// idle a 1-byte probe checks every few seconds that WLED is still there.
+// WLED goes deaf for a second or two now and then, so the link is only
+// reported lost after several seconds of silence, and its channel is only
+// scanned for again after a longer one; until then it keeps trying.
 //
 // Commands are absolute ("apply scene 4", "night brightness"), never relative,
 // and each kind keeps only its latest: scrolling through five scenes quickly
@@ -28,7 +31,7 @@ namespace AmbientLink {
 enum class Status : uint8_t {
     Searching, // WLED's AP not found yet
     Ok,        // last packet acknowledged
-    NoAck,     // found, but stopped answering; searching again
+    NoAck,     // found, but silent for several seconds; still trying
 };
 
 // Puts WiFi in station mode (never connects), starts ESP-NOW and the link

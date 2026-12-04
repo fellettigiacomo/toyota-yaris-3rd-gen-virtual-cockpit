@@ -30,11 +30,18 @@ static_assert(sizeof(WizMotePacket) == 13, "WLED requires exactly 13 bytes");
 
 constexpr uint32_t kAckWaitMs = 60;       // one try: send, wait for the radio's verdict
 constexpr uint32_t kRetryGapMs = 120;     // between tries of one command
-constexpr uint32_t kGiveUpMs = 2000;      // no ack for this long -> search again
+constexpr uint32_t kGiveUpMs = 2000;      // one command (or presence check) is retried this long
 constexpr uint32_t kCommandGapMs = 100;   // WLED holds one pending button: space them
 constexpr uint32_t kRescanDelayMs = 3000; // between scans while WLED is not found
 constexpr uint32_t kScanMsPerChannel = 120;
-constexpr uint32_t kHeartbeatMs = 10000;  // idle: check WLED is still there this often
+// WLED goes deaf for a second or two now and then (in the car it keeps
+// looking for its absent home WiFi, off its AP's channel), so one missed
+// check means nothing: the link is called lost only after kLostMs of
+// silence, and the channel is only searched again after kRescanSilenceMs
+// (WLED's AP channel is fixed, so that is a last resort).
+constexpr uint32_t kHeartbeatMs = 3000;      // idle: check WLED is still there this often
+constexpr uint32_t kLostMs = 8000;           // silence -> Status::NoAck
+constexpr uint32_t kRescanSilenceMs = 20000; // silence -> scan again, then this often
 
 constexpr int16_t kEmpty = -1;
 std::atomic<int16_t> g_pendingScene{kEmpty};
@@ -103,19 +110,35 @@ bool sendOnce(const uint8_t *data, size_t len) {
     return xTaskNotifyWait(0, UINT32_MAX, &result, pdMS_TO_TICKS(kAckWaitMs)) == pdTRUE && result == kNotifyAck;
 }
 
+// Sends `len` bytes, retrying until the radio reports an ack or kGiveUpMs
+// passes. Returns the number of tries it took, 0 if none was acknowledged.
+int sendRetried(const uint8_t *data, size_t len, uint32_t &elapsedMs) {
+    uint32_t start = millis();
+    int tries = 0;
+    do {
+        tries++;
+        if (sendOnce(data, len)) {
+            elapsedMs = millis() - start;
+            return tries;
+        }
+        vTaskDelay(pdMS_TO_TICKS(kRetryGapMs));
+    } while (millis() - start < kGiveUpMs);
+    elapsedMs = millis() - start;
+    return 0;
+}
+
 // Presence check: a 1-byte frame. WLED drops it (too short for any of its
 // ESP-NOW formats), but the radio still acknowledges it.
 bool probe() {
     static const uint8_t kProbe[1] = {0x00};
-    for (int i = 0; i < 3; i++) {
-        if (sendOnce(kProbe, sizeof(kProbe))) return true;
-        vTaskDelay(pdMS_TO_TICKS(kRetryGapMs));
-    }
-    return false;
+    uint32_t ms = 0;
+    int tries = sendRetried(kProbe, sizeof(kProbe), ms);
+    if (tries > 1) Serial.printf("[ambient] heartbeat ok (try %d, %lu ms)\n", tries, static_cast<unsigned long>(ms));
+    return tries > 0;
 }
 
-// One command, retried with the same sequence number until acknowledged or
-// kGiveUpMs passes. True if WLED acknowledged it.
+// One command, retried with the same sequence number (WLED drops a repeat of
+// the last sequence it took, so a retry never runs twice). True if acknowledged.
 bool sendCode(uint8_t code) {
     WizMotePacket p = {};
     p.program = 0x81;
@@ -126,19 +149,13 @@ bool sendCode(uint8_t code) {
     p.dt2 = 0x01;
     p.batLevel = 100;
 
-    uint32_t start = millis();
-    int tries = 0;
-    do {
-        tries++;
-        if (sendOnce(reinterpret_cast<const uint8_t *>(&p), sizeof(p))) {
-            Serial.printf("[ambient] code %u ok (try %d, %lu ms)\n", code, tries,
-                          static_cast<unsigned long>(millis() - start));
-            return true;
-        }
-        vTaskDelay(pdMS_TO_TICKS(kRetryGapMs));
-    } while (millis() - start < kGiveUpMs);
-    Serial.printf("[ambient] code %u: no ack after %d tries\n", code, tries);
-    return false;
+    uint32_t ms = 0;
+    int tries = sendRetried(reinterpret_cast<const uint8_t *>(&p), sizeof(p), ms);
+    if (tries > 0)
+        Serial.printf("[ambient] code %u ok (try %d, %lu ms)\n", code, tries, static_cast<unsigned long>(ms));
+    else
+        Serial.printf("[ambient] code %u: no ack for %lu ms, will retry\n", code, static_cast<unsigned long>(ms));
+    return tries > 0;
 }
 
 // Puts an unacknowledged command back, unless a newer one of its kind came in.
@@ -148,7 +165,18 @@ void restore(int16_t code, std::atomic<int16_t> &slot) {
 }
 
 void linkTask(void *) {
-    uint32_t lastContactMs = 0;
+    uint32_t lastContactMs = 0; // last ack of any kind
+    uint32_t lastProbeMs = 0;
+    uint32_t lastScanMs = 0;
+
+    auto contact = [&] {
+        if (g_status == Status::NoAck)
+            Serial.printf("[ambient] WLED answering again after %lu ms\n",
+                          static_cast<unsigned long>(millis() - lastContactMs));
+        g_status = Status::Ok;
+        lastContactMs = millis();
+    };
+
     for (;;) {
         if (g_rescan.exchange(false)) {
             g_channel = 0;
@@ -159,16 +187,10 @@ void linkTask(void *) {
                 vTaskDelay(pdMS_TO_TICKS(kRescanDelayMs));
                 continue;
             }
-            if (!probe()) {
-                // The AP answers scans but not us: wrong MAC, or WLED busy. Try again.
-                Serial.println("[ambient] found, but no ack to the probe");
-                g_status = Status::NoAck;
-                g_channel = 0;
-                vTaskDelay(pdMS_TO_TICKS(kRescanDelayMs));
-                continue;
-            }
-            g_status = Status::Ok;
-            lastContactMs = millis();
+            // Found: Searching until the first ack, NoAck if none comes
+            // (most likely this board missing from WLED's Linked MACs).
+            lastContactMs = lastScanMs = lastProbeMs = millis();
+            if (probe()) contact();
         }
 
         // Which slot did it come from? Needed to put it back on failure.
@@ -181,29 +203,31 @@ void linkTask(void *) {
                 break;
             }
         }
-        if (!slot) {
-            if (millis() - lastContactMs >= kHeartbeatMs) {
-                if (probe()) {
-                    g_status = Status::Ok;
-                    lastContactMs = millis();
-                } else {
-                    Serial.println("[ambient] heartbeat lost, searching again");
-                    g_status = Status::NoAck;
-                    g_channel = 0;
-                }
+
+        if (slot) {
+            if (sendCode(static_cast<uint8_t>(code))) {
+                contact();
+                vTaskDelay(pdMS_TO_TICKS(kCommandGapMs));
+            } else {
+                restore(code, *slot); // retried next round, on the same channel
             }
+        } else if (millis() - lastContactMs >= kHeartbeatMs && millis() - lastProbeMs >= kHeartbeatMs) {
+            lastProbeMs = millis();
+            if (probe()) contact();
+        } else {
             vTaskDelay(pdMS_TO_TICKS(20));
-            continue;
         }
 
-        if (sendCode(static_cast<uint8_t>(code))) {
-            g_status = Status::Ok;
-            lastContactMs = millis();
-            vTaskDelay(pdMS_TO_TICKS(kCommandGapMs));
-        } else {
+        uint32_t silentMs = millis() - lastContactMs;
+        if (silentMs >= kLostMs && g_status != Status::NoAck) {
+            Serial.printf("[ambient] no answer for %lu ms\n", static_cast<unsigned long>(silentMs));
             g_status = Status::NoAck;
-            restore(code, *slot);
-            g_channel = 0; // WLED may have moved: find it again, then retry
+        }
+        if (silentMs >= kRescanSilenceMs && millis() - lastScanMs >= kRescanSilenceMs) {
+            // Has WLED moved channel? Keep the old one if it is not seen.
+            lastScanMs = millis();
+            int known = g_channel;
+            if (!findWled()) esp_wifi_set_channel(static_cast<uint8_t>(known), WIFI_SECOND_CHAN_NONE);
         }
     }
 }
@@ -216,6 +240,7 @@ void begin(const char *wledSsid, int core, unsigned priority) {
 
     WiFi.mode(WIFI_STA);
     WiFi.disconnect(false, false); // station mode only for the radio: never join a network
+    esp_wifi_set_ps(WIFI_PS_NONE); // keep the radio listening: no modem sleep between packets
     if (esp_now_init() != ESP_OK) {
         Serial.println("[ambient] esp_now_init failed");
         return;
