@@ -21,7 +21,7 @@ constexpr uint32_t kCloseMs = 5000;
 constexpr uint32_t kTimerStepMs = 50; // the bar moves at 20 Hz: smooth enough at 0.13 px/ms
 
 // 1 -- background: each scene colour mixed with the cockpit background, so
-// white text stays legible on the light ones (RIVIERA, WARM GLOW).
+// white text stays legible on the light ones (RIVIERA, WHITE).
 constexpr int kScenePct = 35;
 
 // Vertical centres of the text lines; each label is placed by its font's

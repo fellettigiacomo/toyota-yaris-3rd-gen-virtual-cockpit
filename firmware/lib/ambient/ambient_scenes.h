@@ -19,7 +19,7 @@ constexpr Scene kScenes[] = {
     {"NORTHERN DRIVE", 32, 0x00C817, 0x01052D}, // northern
     {"REDLINE", 33, 0xF20C08, 0x1A0000}, // redline
     {"SPECTRUM", 34, 0xFF0040, 0x4000FF}, // spectrum
-    {"WARM GLOW", 35, 0xFF9329, 0x6B2E05}, // warm
+    {"WHITE", 35, 0xFFFFFF, 0x6B6B6B}, // white
     {"OFF", 36, 0x1A1A1A, 0x000000}, // off
 };
 constexpr int kCount = sizeof(kScenes) / sizeof(kScenes[0]);
