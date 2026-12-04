@@ -245,12 +245,13 @@ void sceneAmbient() {
 
     press(Event::ModeLong, 1200);
     dump("07_ambient_riviera");
+    press(Event::HookDownShort, 1200);
+    dump("07_ambient_velvet");
 
     // Low beam on: night once it has been on 2.5 s; WLED being searched for.
     g_state.low_beam = true;
     AmbientLink::simSetLinkStatus(AmbientLink::Status::Searching);
-    press(Event::HookDownShort, 400);
-    press(Event::HookDownShort, 2400);
+    press(Event::HookDownShort, 2800);
     dump("08_ambient_northern_night_searching");
 
     AmbientLink::simSetLinkStatus(AmbientLink::Status::NoAck);

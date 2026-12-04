@@ -28,7 +28,8 @@ it is to actually drive the distance.
 | `03_efficiency.png` | ~2 km covered, 72% of it electric |
 | `04_gmeter.png` | Trail-braking into a right-hander, after a drive that fills the peaks |
 | `07_ambient_riviera.png` | LED screen opened with a long MODE: the default scene, WLED connected |
-| `08_ambient_northern_night_searching.png` | Two scenes on, low beam on (moon), WLED being searched for |
+| `07_ambient_velvet.png` | One scene on: VELVET DRIVE |
+| `08_ambient_northern_night_searching.png` | One more scene on, low beam on (moon), WLED being searched for |
 | `09_ambient_white_no_response.png` | The lightest scene, WLED not answering |
 | `10_ambient_off.png` | OFF: dark background, muted name |
 
