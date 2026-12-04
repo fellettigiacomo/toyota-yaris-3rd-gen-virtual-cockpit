@@ -60,7 +60,7 @@ to the LED controller and, with the low beam on, a moon for the night
 brightness; the LEDs and the display both dim at night. When the car is
 switched off the LEDs play their goodbye.
 
-![Ambient LEDs](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/07_ambient_riviera.png?raw=true)
+![Ambient LEDs](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/07_ambient_velvet.png?raw=true)
 ![Ambient LEDs at night](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/08_ambient_northern_night_searching.png?raw=true)
 
 ## Hardware
@@ -73,11 +73,52 @@ switched off the LEDs play their goodbye.
   resistor, and the three buttons are told apart by voltage — wiring and
   levels in [`firmware/src/steering_buttons.h`](firmware/src/steering_buttons.h),
   how it was traced in [`re/mode-button-test/`](re/mode-button-test/README.md)
-- Cabin LEDs: 40 LEDs on a stock WLED controller, powered from the radio's
-  USB. The cockpit talks to it over ESP-NOW as a WiZmote remote, no WiFi
-  network involved; add the MAC the cockpit prints at boot
-  (`[ambient] this board: ...`) to WLED's Linked MACs. Scenes, codes and the
-  WLED setup in [`firmware/ambient/README.md`](firmware/ambient/README.md)
+- Cabin LEDs: 40 LEDs on a second ESP32 running stock WLED, powered from
+  the radio's USB — see [Ambient lighting](#ambient-lighting)
+
+## Ambient lighting
+
+The cabin LED strip has its own controller: a small ESP32 running stock
+[WLED](https://kno.wled.ge/), no custom firmware. The cockpit drives it from
+the steering wheel through the LED screen above.
+
+**How they talk.** Over ESP-NOW, straight radio to radio: no WiFi network,
+no router, nothing to join. The cockpit poses as a WiZmote, the small remote
+WLED already understands, and each command is one "button" code. WLED looks
+the code up in its `remote.json` and applies the matching preset: code 30 is
+the first scene, 31 the second, and so on, plus day/night brightness and the
+farewell. The cockpit finds WLED by scanning for its access point (`YARIS`),
+which gives the channel and the address to send to, then checks every few
+seconds that it is still answering; that is the dot top right on the LED
+screen.
+
+**What it does on its own.**
+
+- *Car on*: WLED boots into a welcome animation and ends on the default
+  scene; the cockpit waits for it to finish before sending anything.
+- *Headlights*: with the low beam on for a couple of seconds the LEDs drop
+  to night brightness, and the display dims with them.
+- *Car off*: the LEDs play a farewell and fade out.
+
+**Setting it up.**
+
+1. Flash WLED on the controller and create one preset per scene, plus the
+   welcome and farewell playlists.
+2. List the scenes in
+   [`firmware/ambient/scenes.json`](firmware/ambient/scenes.json) — name,
+   WLED preset, screen colours — and run `python3 firmware/scripts/gen_ambient.py`.
+   It writes both the firmware's scene table and `wled/remote.json`.
+3. In WLED: enable ESP-NOW, add the MAC the cockpit prints at boot
+   (`[ambient] this board: ...`) to *Linked MACs*, keep the `YARIS` access
+   point always on, and upload `remote.json` from `http://<wled>/edit`.
+
+Step-by-step WLED settings and the full code table are in
+[`firmware/ambient/README.md`](firmware/ambient/README.md).
+
+> **Tip.** If WLED also knows your home WiFi, in the car it keeps looking for
+> it and goes deaf for a second or two at a time. The cockpit rides that out,
+> but removing the home network (WLED then lives on its own AP) makes the
+> link steadier.
 
 ## Build
 
