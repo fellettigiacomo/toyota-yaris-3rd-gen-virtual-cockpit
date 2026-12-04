@@ -25,6 +25,8 @@
 #include "g_meter.h"
 #include "hybrid_stats.h"
 #include "vehicle_state.h"
+#include "steering_buttons.h"
+#include "ambient_link.h"
 
 #include <Arduino.h>
 
@@ -126,6 +128,11 @@ Sample read() {
 }
 } // namespace Imu
 
+// ../steering_buttons_sim.cpp, ../ambient_link_sim.cpp: scripted steering-wheel
+// presses and WLED link state.
+namespace SteeringButtons { void simPush(Event event); }
+namespace AmbientLink { void simSetLinkStatus(Status s); }
+
 namespace {
 
 int g_screen = 0; // 0 cockpit, 1 energy, 2 efficiency, 3 G-meter
@@ -218,6 +225,45 @@ void sceneCockpit() {
     dump("05_cockpit_usb_dump");
     g_state.usb_dump = false;
     runFor(200);
+}
+
+// --- 07-10 LED screen --------------------------------------------------------
+// Opened from the cockpit with a long MODE and scrolled with the phone
+// buttons, the same events the steering task produces. Each frame waits for
+// the name to settle; the close bar shows the time since the last press.
+void press(SteeringButtons::Event event, uint32_t settleMs) {
+    SteeringButtons::simPush(event);
+    runFor(settleMs);
+}
+
+void sceneAmbient() {
+    using SteeringButtons::Event;
+    std::printf("07-10 LED screen\n");
+    gotoScreen(0);
+    g_state.low_beam = false;
+    AmbientLink::simSetLinkStatus(AmbientLink::Status::Ok);
+
+    press(Event::ModeLong, 1200);
+    dump("07_ambient_riviera");
+
+    // Low beam on: night once it has been on 2.5 s; WLED being searched for.
+    g_state.low_beam = true;
+    AmbientLink::simSetLinkStatus(AmbientLink::Status::Searching);
+    press(Event::HookDownShort, 400);
+    press(Event::HookDownShort, 2400);
+    dump("08_ambient_northern_night_searching");
+
+    AmbientLink::simSetLinkStatus(AmbientLink::Status::NoAck);
+    for (int i = 0; i < 3; i++) press(Event::HookDownShort, 300);
+    runFor(500);
+    dump("09_ambient_warm_glow_no_response");
+
+    AmbientLink::simSetLinkStatus(AmbientLink::Status::Ok);
+    g_state.low_beam = false;
+    press(Event::HookDownShort, 1500);
+    dump("10_ambient_off");
+
+    press(Event::ModeShort, 300); // closed: back on the cockpit
 }
 
 // --- 02 energy flow -------------------------------------------------------
@@ -375,6 +421,7 @@ int main(int argc, char **argv) {
 
     sceneBoot();
     sceneCockpit();
+    sceneAmbient();
     sceneEnergyFlow();
     sceneEfficiency();
     sceneGMeter();

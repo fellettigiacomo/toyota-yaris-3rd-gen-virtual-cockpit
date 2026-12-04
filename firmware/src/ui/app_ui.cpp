@@ -5,6 +5,7 @@
 #include "gmeter_ui.h"
 #include "boot_ui.h"
 #include "summary_ui.h"
+#include "ambient_ui.h"
 #include "glow.h"
 #include "colors.h"
 #include "screen_nav.h"
@@ -14,13 +15,25 @@
 #include "pwr_history.h"
 #include "accel_timer.h"
 #include "g_meter.h"
+#include "ambient_control.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
 
-// The BOOT button, the steering-wheel MODE button and a tap anywhere on the
-// panel (TouchNav -- presence-only, no coordinates/gestures) all cycle the screens: cockpit -> energy
-// flow -> efficiency (PWR graph) -> G-meter -> cockpit.
+// The BOOT button, a short press of the steering-wheel MODE button and a tap
+// anywhere on the panel (TouchNav -- presence-only, no coordinates/gestures)
+// all cycle the screens: cockpit -> energy flow -> efficiency (PWR graph) ->
+// G-meter -> cockpit.
+//
+// A long MODE opens the ambient-LED screen over whichever screen is up (see
+// ambient_ui.h). While it is open no input changes screen: the phone buttons
+// scroll the scenes (up = previous, down = next), and so do a tap and the
+// BOOT button (next); MODE closes it, and so do 5 s without a press. Closing
+// it shows the screen that was there before, which never went away.
+//
+// Overlays rank: the boot splash first (any input skips it), then the trip
+// summary (any input puts it away; it also closes the LED screen when it
+// comes up), then the LED screen.
 //
 // The cockpit cluster is never hidden: it sits above the other screens'
 // content and CockpitUi::setCompact() animates it between its full layout and
@@ -52,6 +65,7 @@ constexpr uint32_t kCarOffMs = 1500;
 constexpr float kSummaryMinKm = 0.1f;
 bool g_summaryShown = false;
 bool g_summaryDismissed = false; // tapped away; stays away until the car is back on
+bool g_farewellSent = false;     // WLED's goodbye, once per switch-off
 
 lv_obj_t *createContentContainer(lv_obj_t *parent) {
     lv_obj_t *c = lv_obj_create(parent);
@@ -119,6 +133,7 @@ void build() {
 
     // Above the screens, below the splash.
     SummaryUi::build(scr);
+    AmbientUi::build(scr);
 
     // Last, so it is drawn above every screen; it removes itself when done.
     BootUi::build(scr);
@@ -130,10 +145,11 @@ void update(const VehicleState &state) {
     // one input just because the other already fired would let its raw-state
     // timing drift. Steering presses are debounced in their own task and only
     // collected here.
+    using SteeringButtons::Event;
     bool bootPressed = ScreenNav::pressed();
     bool tapped = TouchNav::pressed();
-    bool modePressed = SteeringButtons::pressed() == SteeringButtons::Button::Mode;
-    bool advance = bootPressed || tapped || modePressed;
+    Event steering = SteeringButtons::poll();
+    bool anyInput = bootPressed || tapped || steering != Event::None;
     // The splash just went (played out or skipped): run the gauge sweep now,
     // so it is seen rather than played behind the logos.
     if (g_bootShown && !BootUi::active()) {
@@ -141,17 +157,38 @@ void update(const VehicleState &state) {
         CockpitUi::startSweep();
     }
 
-    if (advance && BootUi::active()) {
+    if (anyInput && BootUi::active()) {
         // A press during the splash just skips it -- it shouldn't also
         // land the driver one screen past the cockpit.
         BootUi::skip();
-    } else if (advance && g_summaryShown) {
+    } else if (anyInput && g_summaryShown) {
         // A press on the summary puts it away instead of changing screen.
         g_summaryDismissed = true;
-    } else if (advance) {
+    } else if (AmbientUi::shown()) {
+        if (steering == Event::ModeShort || steering == Event::ModeLong) {
+            AmbientUi::hide();
+        } else if (steering == Event::HookUpShort) {
+            AmbientControl::prev();
+            AmbientUi::step(-1);
+        } else if (steering == Event::HookDownShort || bootPressed || tapped) {
+            AmbientControl::next();
+            AmbientUi::step(+1);
+        }
+    } else if (steering == Event::ModeLong) {
+        AmbientUi::show();
+    } else if (bootPressed || tapped || steering == Event::ModeShort) {
         int previous = g_active;
         g_active = (g_active + 1) % ScreenCount;
         showScreen(g_active, previous);
+    }
+    // The phone buttons do nothing outside the LED screen.
+
+    if (AmbientUi::shown()) {
+        if (AmbientUi::expired()) {
+            AmbientUi::hide();
+        } else {
+            AmbientUi::update();
+        }
     }
 
     // Session stats, the PWR history and the 0-50/0-100 timer integrate
@@ -170,9 +207,28 @@ void update(const VehicleState &state) {
 
     bool carOff = state.powertrain_seen && millis() - state.powertrain_ms > kCarOffMs;
     if (!carOff) g_summaryDismissed = false;
+
+    // The LEDs say goodbye once per switch-off, trip or no trip. They run off
+    // the radio's USB, which may lose power at once: then it is never seen,
+    // and that is fine. Back on before the board goes down, they return to
+    // the scene.
+    if (carOff && !g_farewellSent) {
+        g_farewellSent = true;
+        AmbientControl::farewell();
+    } else if (!carOff && g_farewellSent) {
+        g_farewellSent = false;
+        AmbientControl::select(AmbientControl::scene());
+    }
+
+    // Low beam on = dark, for this car (no AUTO position, never driven with
+    // the lights on by day); AmbientControl holds it 2.5 s before believing it.
+    AmbientControl::setHeadlights(state.low_beam);
+    AmbientControl::tick();
+
     bool wantSummary = carOff && !g_summaryDismissed &&
                        HybridStats::getSnapshot().distanceKm >= kSummaryMinKm;
     if (wantSummary && !g_summaryShown) {
+        AmbientUi::hide(); // the summary outranks the LED screen
         SummaryUi::show();
     } else if (!wantSummary && g_summaryShown) {
         SummaryUi::hide(); // dismissed, or the car came back on: the trip goes on

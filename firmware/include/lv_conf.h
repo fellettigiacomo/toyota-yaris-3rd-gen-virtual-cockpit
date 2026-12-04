@@ -69,7 +69,11 @@
 #define LV_IMG_CACHE_DEF_SIZE 4
 #define LV_GRADIENT_MAX_STOPS 2
 #define LV_GRAD_CACHE_DEF_SIZE 0
-#define LV_DITHER_GRADIENT 0
+/* For the LED screen's background: a 2-stop gradient 640 px wide bands
+ * visibly in RGB565. Only objects that set bg_dither_mode pay for it (one
+ * line of dither per row drawn); every other gradient is unaffected. */
+#define LV_DITHER_GRADIENT 1
+#define LV_DITHER_ERROR_DIFFUSION 0
 
 #define LV_DISP_ROT_MAX_BUF (10 * 1024)
 

@@ -61,6 +61,9 @@ add_executable(sim
     ${PROJECT_ROOT}/src/ui/efficiency_ui.cpp
     ${PROJECT_ROOT}/src/ui/gmeter_ui.cpp
     ${PROJECT_ROOT}/src/ui/summary_ui.cpp
+    ${PROJECT_ROOT}/src/ui/ambient_ui.cpp
+    ${PROJECT_ROOT}/lib/ambient/ambient_control.cpp
+    ${PROJECT_ROOT}/sim/ambient_link_sim.cpp
     ${PROJECT_ROOT}/src/ui/boot_ui.cpp
     ${PROJECT_ROOT}/sim/usb_dump_sim.cpp
     ${PROJECT_ROOT}/sim/steering_buttons_sim.cpp
@@ -87,6 +90,9 @@ add_executable(sim
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_19_value.c
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_12_label.c
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_14_caption.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_16_status.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_20_scene.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_52_scene.c
 )
 
 target_compile_definitions(sim PRIVATE DEMO_FAKE_DATA)
@@ -96,6 +102,7 @@ target_include_directories(sim PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/arduino_shim # provides a stand-in <Arduino.h>
     ${PROJECT_ROOT}/include
     ${PROJECT_ROOT}/src
+    ${PROJECT_ROOT}/lib/ambient
 )
 
 if(TARGET SDL2::SDL2)

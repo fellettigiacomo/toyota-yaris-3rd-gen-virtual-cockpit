@@ -45,5 +45,11 @@ gen "$BOLD"     spacegrotesk_19_value         19 "0123456789. G"         # G-met
 gen "$MEDIUM"   spacegrotesk_12_label         12 "${CAPS}0123456789/.%- " # muted captions and units on the secondary screens
 gen "$MEDIUM"   spacegrotesk_18_unit          18 "L/100A"                # energy-flow units
 gen "$MEDIUM"   spacegrotesk_14_caption       14 "${CAPS}0123456789/.%- " # trip-summary captions
+# LED screen (src/ui/ambient_ui.cpp). Scene names come from ambient/scenes.json,
+# which gen_ambient.py checks against SCENE_GLYPHS -- keep the two in step.
+SCENE_GLYPHS="${CAPS}0123456789 -&'."
+gen "$SEMIBOLD" spacegrotesk_16_status        16 "$CAPS "                # "AMBIENT", "SEARCHING", "NO RESPONSE"
+gen "$MEDIUM"   spacegrotesk_20_scene         20 "$SCENE_GLYPHS"         # previous / next scene
+gen "$BOLD"     spacegrotesk_52_scene         52 "$SCENE_GLYPHS"         # current scene name
 
 echo "done -- regenerated src/ui/fonts/*.c"

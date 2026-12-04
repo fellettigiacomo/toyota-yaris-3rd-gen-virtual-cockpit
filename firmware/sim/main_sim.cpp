@@ -9,6 +9,9 @@
 #include "screen_nav.h"
 #include "touch_nav.h"
 #include "g_meter.h"
+#include "steering_buttons.h"
+#include "ambient_control.h"
+#include "ambient_link.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -25,6 +28,11 @@ extern bool g_simTouchHeld;
 
 // usb_dump_sim.cpp: stands in for a USB CAN dump streaming; toggled with D.
 extern bool g_simUsbDump;
+
+// steering_buttons_sim.cpp / ambient_link_sim.cpp: steering-wheel events and
+// the WLED link state, from the keyboard below.
+namespace SteeringButtons { void simPush(Event event); }
+namespace AmbientLink { void simSetLinkStatus(Status s); }
 
 namespace {
 constexpr int kLogicalW = 640; // matches the real panel's logical (post-rotation) resolution
@@ -63,10 +71,17 @@ int main(int, char **) {
     TouchNav::begin();
     GMeter::begin();
     CanDecoder::begin();
+    AmbientControl::begin();
+    AmbientLink::begin("YARIS");
     AppUi::build();
 
     std::printf("Yaris virtual cockpit simulator -- press SPACE or click anywhere in the window to "
-                "cycle screens, D to toggle the USB CAN dump indicator, close the window to quit.\n");
+                "cycle screens, D to toggle the USB CAN dump indicator, close the window to quit.\n"
+                "Steering wheel: M = MODE short, L = MODE long (LED screen), UP / DOWN = phone "
+                "buttons. N = low beam on/off, W = cycle the WLED link state.\n");
+
+    bool lowBeam = false;
+    int linkState = 0;
 
     uint32_t lastTickMs = SDL_GetTicks();
     uint32_t lastSyncMs = 0;
@@ -83,6 +98,23 @@ int main(int, char **) {
                 g_simButtonHeld = false;
             } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_d && !e.key.repeat) {
                 g_simUsbDump = !g_simUsbDump; // preview the cockpit's "CAN DUMP USB" row
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_m) {
+                SteeringButtons::simPush(SteeringButtons::Event::ModeShort);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_l) {
+                SteeringButtons::simPush(SteeringButtons::Event::ModeLong);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_UP) {
+                SteeringButtons::simPush(SteeringButtons::Event::HookUpShort);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_DOWN) {
+                SteeringButtons::simPush(SteeringButtons::Event::HookDownShort);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_n) {
+                lowBeam = !lowBeam;
+                std::printf("[sim] low beam %s\n", lowBeam ? "on" : "off");
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_w) {
+                static const AmbientLink::Status kStates[] = {AmbientLink::Status::Ok, AmbientLink::Status::Searching,
+                                                              AmbientLink::Status::NoAck};
+                linkState = (linkState + 1) % 3;
+                AmbientLink::simSetLinkStatus(kStates[linkState]);
+                std::printf("[sim] WLED link %s\n", AmbientLink::statusName(kStates[linkState]));
             } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
                 g_simTouchHeld = true;
             } else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
@@ -100,6 +132,7 @@ int main(int, char **) {
         if (nowMs - lastSyncMs >= UI_SYNC_INTERVAL_MS) {
             lastSyncMs = nowMs;
             VehicleState state = CanDecoder::getSnapshot();
+            state.low_beam = lowBeam;
             AppUi::update(state);
         }
 
