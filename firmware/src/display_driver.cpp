@@ -8,9 +8,12 @@
 #include "touch_nav.h"
 #include "g_meter.h"
 #include "axs15231b/esp_lcd_axs15231b.h"
+#include "lcd_bl_bsp/lcd_bl_pwm_bsp.h"
+#include "ambient_control.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
+#include <atomic>
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
@@ -71,6 +74,27 @@ lv_color_t *g_buf1 = nullptr;
 lv_color_t *g_buf2 = nullptr;
 
 esp_timer_handle_t g_tickTimer = nullptr;
+std::atomic<bool> g_buffersReady{false};
+
+// --- Backlight ---
+// LEDC PWM through Waveshare's own helper (src/lcd_bl_bsp/). HIGH lights the
+// panel -- the plain digitalWrite(HIGH) this replaced ran it at full -- so
+// the duty is the brightness. Night dims it, with a linear fade stepped once
+// per UI sync so the change never jumps.
+int g_backlightDuty = BACKLIGHT_DUTY_DAY;
+
+void backlightFollow(bool night) {
+    const int target = night ? BACKLIGHT_DUTY_NIGHT : BACKLIGHT_DUTY_DAY;
+    if (g_backlightDuty == target) return;
+    int step = (BACKLIGHT_DUTY_DAY - BACKLIGHT_DUTY_NIGHT) * static_cast<int>(UI_SYNC_INTERVAL_MS) /
+               static_cast<int>(BACKLIGHT_FADE_MS);
+    if (step < 1) step = 1;
+    int delta = target - g_backlightDuty;
+    if (delta > step) delta = step;
+    if (delta < -step) delta = -step;
+    g_backlightDuty += delta;
+    setUpduty(static_cast<uint16_t>(g_backlightDuty));
+}
 
 bool IRAM_ATTR onColorTransDone(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *, void *) {
     BaseType_t taskWoken = pdFALSE;
@@ -136,8 +160,8 @@ void initPanel() {
     // waits on it, through the same on_color_trans_done callback.
     g_flushSem = xSemaphoreCreateBinary();
 
-    pinMode(PIN_LCD_BACKLIGHT, OUTPUT);
-    digitalWrite(PIN_LCD_BACKLIGHT, HIGH);
+    // Drives PIN_LCD_BACKLIGHT (EXAMPLE_PIN_NUM_BK_LIGHT in user_config.h, the same GPIO 8).
+    lcd_bl_pwm_bsp_init(static_cast<uint16_t>(g_backlightDuty));
 
     gpio_config_t rstConf = {};
     rstConf.intr_type = GPIO_INTR_DISABLE;
@@ -243,6 +267,7 @@ void initLvgl() {
 void lvglTask(void *) {
     initPanel();
     initLvgl();
+    g_buffersReady = true; // setup() starts WiFi only now: see main.cpp
     ScreenNav::begin();
     SteeringButtons::begin();
     TouchNav::begin(); // after initPanel(): touch die shares the panel's reset line
@@ -258,6 +283,7 @@ void lvglTask(void *) {
             lastSyncMs = nowMs;
             VehicleState state = CanDecoder::getSnapshot();
             AppUi::update(state);
+            backlightFollow(AmbientControl::night());
         }
 
         // Sleep only until LVGL's next timer is due, so a long frame is not
@@ -276,6 +302,15 @@ namespace DisplayDriver {
 void begin() {
     xTaskCreatePinnedToCore(lvglTask, "lvgl", STACK_SIZE_LVGL, nullptr,
                              TASK_PRIO_LVGL, nullptr, CORE_LVGL);
+}
+
+bool waitBuffersReady(uint32_t timeoutMs) {
+    uint32_t start = millis();
+    while (!g_buffersReady) {
+        if (millis() - start >= timeoutMs) return false;
+        delay(10);
+    }
+    return true;
 }
 
 } // namespace DisplayDriver

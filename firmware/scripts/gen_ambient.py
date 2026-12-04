@@ -33,6 +33,12 @@ CODE_DAY = 200
 CODE_NIGHT = 201
 EVENT_CODES = {"welcome": 210, "farewell": 211}
 MAX_SCENES = 100 - SCENE_CODE_BASE  # stay below WiZ smart-button codes (100+)
+# The cockpit's LED screen (src/ui/ambient_ui.cpp): its position column fits
+# a dozen scenes, its name line 16 capitals, and its fonts carry only these
+# glyphs (scripts/gen_fonts.sh, spacegrotesk_52_scene / _20_scene).
+MAX_SCREEN_SCENES = 12
+MAX_NAME_LEN = 16
+NAME_GLYPHS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -&'.")
 
 
 def pct_to_bri(pct):
@@ -51,6 +57,15 @@ def main():
     scenes = cfg["scenes"]
     if not 1 <= len(scenes) <= MAX_SCENES:
         sys.exit(f"need 1..{MAX_SCENES} scenes")
+    if len(scenes) > MAX_SCREEN_SCENES:
+        sys.exit(f"the LED screen shows at most {MAX_SCREEN_SCENES} scenes")
+    for sc in scenes:
+        name = sc["name"]
+        if not 1 <= len(name) <= MAX_NAME_LEN:
+            sys.exit(f"scene name {name!r}: 1..{MAX_NAME_LEN} characters")
+        bad = set(name) - NAME_GLYPHS
+        if bad:
+            sys.exit(f"scene name {name!r}: the screen's fonts have no {''.join(sorted(bad))!r}")
     ids = [s["id"] for s in scenes]
     if len(set(ids)) != len(ids):
         sys.exit("duplicate scene id")

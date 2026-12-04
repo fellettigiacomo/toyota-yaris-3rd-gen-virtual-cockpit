@@ -58,3 +58,24 @@ constexpr int TASK_PRIO_STEERING = TASK_PRIO_LVGL + 1;
 constexpr int CORE_STEERING = CORE_LVGL;
 constexpr uint32_t STACK_SIZE_STEERING = 3072;
 constexpr uint32_t STEERING_SAMPLE_PERIOD_MS = 10;
+
+// Ambient LEDs (lib/ambient): ESP-NOW to the WLED controller whose access
+// point has this SSID.
+constexpr const char *AMBIENT_WLED_SSID = "YARIS";
+// The link task sleeps almost all the time (20 ms polls, a send now and then,
+// a WiFi scan while WLED is missing -- the scan itself runs in the WiFi
+// driver's task), and nothing it does is in a hurry: a scene lands ~300 ms
+// after the last press anyway. So it goes where it disturbs least. Not
+// core 0: that core already carries LVGL and the WiFi driver's own task,
+// and the frame rate is what the driver would feel. On core 1 it is below
+// both CAN RX (20) and the USB dump (5), so it only ever runs when they are
+// idle and can never delay a frame's reception.
+constexpr int TASK_PRIO_AMBIENT = 3;
+constexpr int CORE_AMBIENT = 1;
+
+// Display backlight (LEDC PWM on PIN_LCD_BACKLIGHT, 8-bit duty: 255 = the
+// full-on HIGH the panel ran at before). Dimmed at night, i.e. once
+// AmbientControl::night() says the low beam has been on long enough.
+constexpr int BACKLIGHT_DUTY_DAY = 255;
+constexpr int BACKLIGHT_DUTY_NIGHT = 64;
+constexpr uint32_t BACKLIGHT_FADE_MS = 1500;

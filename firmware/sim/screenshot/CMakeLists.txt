@@ -47,6 +47,9 @@ add_executable(screenshot
     ${PROJECT_ROOT}/src/ui/efficiency_ui.cpp
     ${PROJECT_ROOT}/src/ui/gmeter_ui.cpp
     ${PROJECT_ROOT}/src/ui/summary_ui.cpp
+    ${PROJECT_ROOT}/src/ui/ambient_ui.cpp
+    ${PROJECT_ROOT}/lib/ambient/ambient_control.cpp
+    ${PROJECT_ROOT}/sim/ambient_link_sim.cpp
     ${PROJECT_ROOT}/src/ui/boot_ui.cpp
     ${PROJECT_ROOT}/sim/usb_dump_sim.cpp
     ${PROJECT_ROOT}/sim/steering_buttons_sim.cpp
@@ -71,6 +74,9 @@ add_executable(screenshot
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_19_value.c
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_12_label.c
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_14_caption.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_16_status.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_20_scene.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_52_scene.c
 )
 
 target_compile_definitions(screenshot PRIVATE LV_CONF_INCLUDE_SIMPLE LV_LVGL_H_INCLUDE_SIMPLE)
@@ -81,6 +87,7 @@ target_include_directories(screenshot BEFORE PRIVATE
     ${PROJECT_ROOT}/sim/arduino_shim
     ${PROJECT_ROOT}/include
     ${PROJECT_ROOT}/src
+    ${PROJECT_ROOT}/lib/ambient
 )
 
 target_link_libraries(screenshot PRIVATE lvgl)
