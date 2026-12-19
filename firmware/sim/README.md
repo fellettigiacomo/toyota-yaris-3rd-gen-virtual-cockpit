@@ -43,6 +43,11 @@ cmake -B build -DCMAKE_PREFIX_PATH=$(brew --prefix)
   after 2.5 s: moon on the LED screen), **W** cycles the WLED link state
   (connected / searching / no response). `ambient_link_sim.cpp` prints the
   ESP-NOW commands instead of sending them; `AmbientControl` is the real one.
+- **H** is a long press of the lower phone button: maintenance mode in and
+  out. `maintenance_sim.cpp` plays a scripted update (joining the hotspot,
+  the check, the download, the restart, back online) instead of touching a
+  network; the screen is the real one. Only at a standstill, as in the car:
+  the drive log has to be at 0 km/h.
 - Close the window (or Cmd+Q) to quit.
 
 ## Caveat

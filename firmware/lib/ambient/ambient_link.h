@@ -46,4 +46,20 @@ void sendBrightness(uint8_t code); // replaces a brightness not sent yet
 Status status();
 const char *statusName(Status s);
 
+// Maintenance mode borrows the radio (cockpit/src/maintenance.cpp): joining
+// a network moves it to that network's channel, and a scan or a channel
+// change from here would get in the way.
+//
+// pause() waits (up to a few seconds: a scan or a retried send finishing)
+// until the link task has let go of the radio; from then on it sends,
+// probes and scans nothing, and commands just wait in their slots.
+// resume(false) gives the radio back: WLED is searched for again from
+// scratch, as at boot, the channel being whatever maintenance left.
+// resume(true) is for an access point of the cockpit's own, opened on
+// channel(): the link goes on there, but never scans for or moves to
+// another channel, which would take the access point with it.
+void pause();
+void resume(bool keepChannel);
+int channel(); // WLED's channel, 0 while it has not been found
+
 } // namespace AmbientLink

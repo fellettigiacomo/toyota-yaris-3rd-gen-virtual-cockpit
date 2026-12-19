@@ -51,5 +51,18 @@ SCENE_GLYPHS="${CAPS}0123456789 -&'."
 gen "$SEMIBOLD" spacegrotesk_16_status        16 "$CAPS "                # "AMBIENT", "SEARCHING", "NO RESPONSE"
 gen "$MEDIUM"   spacegrotesk_20_scene         20 "$SCENE_GLYPHS"         # previous / next scene
 gen "$BOLD"     spacegrotesk_52_scene         52 "$SCENE_GLYPHS"         # current scene name
+# Maintenance screen (src/ui/maintenance_ui.cpp). Network names, addresses and
+# build names can be anything typed on a phone: printable ASCII and Latin-1
+# (accents), the typographic apostrophe iPhones put in their hotspot's name,
+# and the arrows and dots of the screen itself.
+gen_range() {
+  local font="$1" name="$2" size="$3" range="$4"
+  npx --yes lv_font_conv --font "$font" --size "$size" --bpp 4 --format lvgl \
+    --range "$range" -o "src/ui/fonts/${name}.c" --lv-font-name "$name" --no-kerning --no-compress
+}
+MAINT_RANGE="0x20-0x7E,0xA0-0xFF,0x2019,0x2026,0x2192,0x2193"
+gen_range "$SEMIBOLD" spacegrotesk_16_maint 16 "$MAINT_RANGE" # title row, the note under the address
+gen_range "$MEDIUM"   spacegrotesk_22_maint 22 "$MAINT_RANGE" # the line under the address
+gen_range "$BOLD"     spacegrotesk_40_maint 40 "$MAINT_RANGE" # the address, the network, the phase
 
 echo "done -- regenerated src/ui/fonts/*.c"

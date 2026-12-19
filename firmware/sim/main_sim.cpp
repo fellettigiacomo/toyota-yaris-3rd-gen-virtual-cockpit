@@ -106,6 +106,8 @@ int main(int, char **) {
                 SteeringButtons::simPush(SteeringButtons::Event::HookUpShort);
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_DOWN) {
                 SteeringButtons::simPush(SteeringButtons::Event::HookDownShort);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_h) {
+                SteeringButtons::simPush(SteeringButtons::Event::HookDownLong);
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_n) {
                 lowBeam = !lowBeam;
                 std::printf("[sim] low beam %s\n", lowBeam ? "on" : "off");

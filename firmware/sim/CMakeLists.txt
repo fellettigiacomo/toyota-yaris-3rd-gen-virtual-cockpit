@@ -62,6 +62,8 @@ add_executable(sim
     ${PROJECT_ROOT}/src/ui/gmeter_ui.cpp
     ${PROJECT_ROOT}/src/ui/summary_ui.cpp
     ${PROJECT_ROOT}/src/ui/ambient_ui.cpp
+    ${PROJECT_ROOT}/src/ui/maintenance_ui.cpp
+    ${PROJECT_ROOT}/sim/maintenance_sim.cpp
     ${PROJECT_ROOT}/lib/ambient/ambient_control.cpp
     ${PROJECT_ROOT}/sim/ambient_link_sim.cpp
     ${PROJECT_ROOT}/src/ui/boot_ui.cpp
@@ -93,6 +95,9 @@ add_executable(sim
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_16_status.c
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_20_scene.c
     ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_52_scene.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_16_maint.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_22_maint.c
+    ${PROJECT_ROOT}/src/ui/fonts/spacegrotesk_40_maint.c
 )
 
 target_compile_definitions(sim PRIVATE DEMO_FAKE_DATA)

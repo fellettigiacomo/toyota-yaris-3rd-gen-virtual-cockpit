@@ -37,7 +37,11 @@
  * pool -- this pool only needs to cover LVGL's own object/style bookkeeping
  * for a small, static, ~15-widget UI, so a modest internal-SRAM pool is fine. */
 #define LV_MEM_CUSTOM 0
-#define LV_MEM_SIZE (48U * 1024U)
+/* 64 KB since the maintenance screen: its QR code's canvas and the two
+ * buffers lv_qrcode_update() takes while encoding, plus a 40 px font's glyph
+ * buffers, left 48 KB with under 2 KB to spare in the 64-bit simulator --
+ * and LVGL stops dead (LV_ASSERT_HANDLER) when it runs out. */
+#define LV_MEM_SIZE (64U * 1024U)
 #define LV_MEM_ADR 0
 /* LV_MEM_POOL_INCLUDE / LV_MEM_POOL_ALLOC intentionally absent: defining them
  * (even empty) triggers lv_mem.c's custom-pool #include path, which requires a
@@ -226,6 +230,10 @@
 #define LV_USE_IMGFONT 0
 #define LV_USE_MSG 0
 #define LV_USE_IME_PINYIN 0
+
+/* Maintenance screen (src/ui/maintenance_ui.cpp): the settings page's
+ * address, or the cockpit network's join code. Draws on a canvas. */
+#define LV_USE_QRCODE 1
 
 /*==================
  * DEVICES

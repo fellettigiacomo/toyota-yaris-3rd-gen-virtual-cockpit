@@ -1,2 +1,4 @@
 .pio/
 sim/build/
+# Written by scripts/build_meta.py at every PlatformIO build.
+src/generated/

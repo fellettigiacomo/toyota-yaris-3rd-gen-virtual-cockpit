@@ -18,7 +18,8 @@ car's own CAN bus, reverse-engineered from scratch.
 ## Screens
 
 Press MODE on the steering wheel, the board's BOOT button, or tap the panel
-to switch screen. Speed and RPM or EV stay on every screen: leaving the
+to switch screen. Holding the lower phone button opens
+[maintenance mode](#maintenance-mode-and-updates-over-the-air). Speed and RPM or EV stay on every screen: leaving the
 cockpit, they slide into a narrow column in the middle (gear and KM/H fade
 out, to leave the speed as large as the column allows) and the side gauges
 shrink to thin rails on the screen edges.
@@ -120,6 +121,63 @@ Step-by-step WLED settings and the full code table are in
 > but removing the home network (WLED then lives on its own AP) makes the
 > link steadier.
 
+## Maintenance mode and updates over the air
+
+Hold the lower phone button (On Hook) for a second and a half with the car
+standing still. The cockpit then:
+
+1. **Joins the saved network**, normally the phone's hotspot.
+2. **If it gets there, checks GitHub** for the latest build of `main` (the
+   rolling [`firmware-latest`](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/releases/tag/firmware-latest)
+   release, which the build workflow refreshes on every push). A different
+   build is downloaded and installed, and the board restarts into it, straight
+   back into maintenance mode.
+3. **Shows a QR code** with the address of its settings page: scan it with
+   the phone's camera.
+4. **If the saved network is not there** (or none is saved yet), it opens a
+   network of its own, `YARIS-COCKPIT`. The QR code then joins it, and the
+   page opens by itself at `http://192.168.4.1`. The password is made up at
+   first boot and shown on the screen.
+
+Hold the button again to close it; driving off, the page's *Close* button
+and ten idle minutes close it too.
+
+![Maintenance: on the hotspot](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/13_maint_online_updated.png?raw=true)
+![Maintenance: downloading](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/12_maint_downloading.png?raw=true)
+![Maintenance: own network](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/15_maint_hotspot.png?raw=true)
+
+**The settings page** ([`firmware/web/index.html`](firmware/web/index.html))
+saves the network to join (with a list of the ones nearby), changes the
+cockpit network's password, checks for updates again, and installs a
+`firmware.bin` picked on the phone: download it from the release beforehand,
+for when there is no internet. Not `merged-flash.bin`: that one is for the
+cable, and the cockpit refuses it.
+
+<img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/online.png?raw=true" width="260"> <img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/hotspot.png?raw=true" width="260">
+
+**Safety nets.**
+
+- *Rollback*: a new build is only kept once it has started and brought the
+  network up again (or, if it could not reopen maintenance, run for two
+  minutes). If it dies before that, the board goes back to the previous
+  build by itself, and won't install that same build again on its own.
+- The download goes into the other half of the flash: switching the car off
+  halfway leaves the running build untouched.
+- The CAN side stays listen-only throughout.
+
+**Good to know.**
+
+- iPhone hotspot: turn on *Maximize Compatibility*. The ESP32 only sees
+  2.4 GHz networks, and recent iPhones otherwise run the hotspot at 5 GHz.
+- The build's name is its commit, plus the workflow run (`#57 a1b2c3d`).
+  A build flashed by cable from a laptop is `a1b2c3d-dev`: it never matches
+  a release, so maintenance mode with internet replaces it with `main`'s.
+- The very first build with maintenance mode goes in by cable, like any
+  other; from then on, over the air.
+- While maintenance mode is open the LEDs keep their scene. On the
+  cockpit's own network they still take commands (it opens on WLED's
+  channel); on the hotspot they wait until it closes.
+
 ## Build
 
 Needs [PlatformIO](https://platformio.org/).
@@ -129,6 +187,9 @@ cd firmware
 pio run -t upload            # dashboard
 pio run -e demo -t upload    # same UI replaying a recorded drive, no car needed
 ```
+
+The ESP32 platform is pinned (`platformio.ini`): the floating `stable`
+one moved to Arduino core 4.0, which this display driver does not build on.
 
 Desktop simulator (SDL2, no board): see
 [`firmware/sim/README.md`](firmware/sim/README.md).
