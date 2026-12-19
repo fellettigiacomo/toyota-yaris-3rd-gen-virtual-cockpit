@@ -51,6 +51,10 @@ std::atomic<Status> g_status{Status::Searching};
 std::atomic<int> g_channel{0};
 uint8_t g_peer[6] = {};
 
+std::atomic<bool> g_pauseReq{false};
+std::atomic<bool> g_parked{false};
+std::atomic<bool> g_keepChannel{false};
+
 const char *g_ssid = "";
 uint32_t g_seq = 0;
 TaskHandle_t g_task = nullptr;
@@ -65,18 +69,30 @@ void onSent(const uint8_t *, esp_now_send_status_t st) {
     if (g_task) xTaskNotify(g_task, st == ESP_NOW_SEND_SUCCESS ? kNotifyAck : kNotifyFail, eSetValueWithOverwrite);
 }
 
+uint8_t radioChannel() {
+    uint8_t primary = 0;
+    wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
+    esp_wifi_get_channel(&primary, &second);
+    return primary;
+}
+
 bool findWled() {
+    // While the channel is held (an access point of the cockpit's own is
+    // up), WLED only counts on that channel: moving would take the AP along.
+    bool keep = g_keepChannel;
+    uint8_t held = keep ? radioChannel() : 0;
     int n = WiFi.scanNetworks(false, true, false, kScanMsPerChannel);
     bool found = false;
     for (int i = 0; i < n && !found; i++) {
         if (WiFi.SSID(i) != g_ssid) continue;
         int ch = WiFi.channel(i);
+        if (keep && ch != held) continue;
         const uint8_t *bssid = WiFi.BSSID(i);
 
         esp_now_del_peer(g_peer); // harmless if absent
         memcpy(g_peer, bssid, 6);
 
-        esp_wifi_set_channel(static_cast<uint8_t>(ch), WIFI_SECOND_CHAN_NONE);
+        if (!keep) esp_wifi_set_channel(static_cast<uint8_t>(ch), WIFI_SECOND_CHAN_NONE);
         esp_now_peer_info_t peer = {};
         memcpy(peer.peer_addr, g_peer, 6);
         peer.channel = 0; // the current one, just set
@@ -151,6 +167,16 @@ void linkTask(void *) {
     };
 
     for (;;) {
+        if (g_pauseReq) {
+            // Maintenance has the radio: touch nothing. The slots keep
+            // whatever comes in meanwhile.
+            g_parked = true;
+            vTaskDelay(pdMS_TO_TICKS(50));
+            lastContactMs = lastScanMs = lastProbeMs = millis(); // no silence counted while away
+            continue;
+        }
+        g_parked = false;
+
         if (g_channel == 0) {
             if (!findWled()) {
                 vTaskDelay(pdMS_TO_TICKS(kRescanDelayMs));
@@ -193,7 +219,7 @@ void linkTask(void *) {
             // Has WLED moved channel? Keep the old one if it is not seen.
             lastScanMs = millis();
             int known = g_channel;
-            if (!findWled()) esp_wifi_set_channel(static_cast<uint8_t>(known), WIFI_SECOND_CHAN_NONE);
+            if (!findWled() && !g_keepChannel) esp_wifi_set_channel(static_cast<uint8_t>(known), WIFI_SECOND_CHAN_NONE);
         }
     }
 }
@@ -221,6 +247,28 @@ void begin(const char *wledSsid, int core, unsigned priority) {
     xTaskCreatePinnedToCore(linkTask, "ambient", 4096, nullptr, priority, &g_task,
                             core < 0 ? tskNO_AFFINITY : static_cast<BaseType_t>(core));
 }
+
+void pause() {
+    g_pauseReq = true;
+    if (!g_task) return;
+    // The longest thing the task can be in the middle of: a channel scan
+    // (~14 x kScanMsPerChannel) or a send retried for kGiveUpMs.
+    uint32_t start = millis();
+    while (!g_parked && millis() - start < 4000) vTaskDelay(pdMS_TO_TICKS(20));
+}
+
+void resume(bool keepChannel) {
+    g_keepChannel = keepChannel;
+    if (!keepChannel) {
+        // Wherever maintenance left the radio, WLED is looked for afresh.
+        g_channel = 0;
+        g_status = Status::Searching;
+    }
+    g_parked = false;
+    g_pauseReq = false;
+}
+
+int channel() { return g_channel; }
 
 void sendScene(uint8_t code) { g_pendingScene = code; }
 void sendBrightness(uint8_t code) { g_pendingBri = code; }

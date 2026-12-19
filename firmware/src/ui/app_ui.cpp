@@ -6,6 +6,8 @@
 #include "boot_ui.h"
 #include "summary_ui.h"
 #include "ambient_ui.h"
+#include "maintenance_ui.h"
+#include "maintenance.h"
 #include "glow.h"
 #include "colors.h"
 #include "screen_nav.h"
@@ -31,9 +33,14 @@
 // BOOT button (next); MODE closes it, and so do 5 s without a press. Closing
 // it shows the screen that was there before, which never went away.
 //
-// Overlays rank: the boot splash first (any input skips it), then the trip
-// summary (any input puts it away; it also closes the LED screen when it
-// comes up), then the LED screen.
+// Holding the lower phone button (On Hook) with the car standing still opens
+// maintenance mode (OTA updates, the settings page; see maintenance.h), over
+// everything; holding it again closes it, and so does driving off. While it
+// is open no other input does anything.
+//
+// Overlays rank: the boot splash first (any input skips it), then the
+// maintenance screen, then the trip summary (any input puts it away; it also
+// closes the LED screen when it comes up), then the LED screen.
 //
 // The cockpit cluster is never hidden: it sits above the other screens'
 // content and CockpitUi::setCompact() animates it between its full layout and
@@ -66,6 +73,22 @@ constexpr float kSummaryMinKm = 0.1f;
 bool g_summaryShown = false;
 bool g_summaryDismissed = false; // tapped away; stays away until the car is back on
 bool g_farewellSent = false;     // WLED's goodbye, once per switch-off
+
+// Maintenance opens only at a standstill, and closes once the car is clearly
+// moving (CAN speed noise at rest stays well below this).
+constexpr float kMaintStillKph = 1.0f;
+constexpr float kMaintMovingKph = 5.0f;
+
+void openMaintenance() {
+    AmbientUi::hide();
+    Maintenance::start();
+    MaintenanceUi::show();
+}
+
+void closeMaintenance() {
+    Maintenance::stop();
+    MaintenanceUi::hide();
+}
 
 lv_obj_t *createContentContainer(lv_obj_t *parent) {
     lv_obj_t *c = lv_obj_create(parent);
@@ -134,6 +157,7 @@ void build() {
     // Above the screens, below the splash.
     SummaryUi::build(scr);
     AmbientUi::build(scr);
+    MaintenanceUi::build(scr);
 
     // Last, so it is drawn above every screen; it removes itself when done.
     BootUi::build(scr);
@@ -155,12 +179,21 @@ void update(const VehicleState &state) {
     if (g_bootShown && !BootUi::active()) {
         g_bootShown = false;
         CockpitUi::startSweep();
+        // An update just restarted the board: maintenance picks up where it
+        // was, to show how it went (and to confirm the new build).
+        if (Maintenance::reopenAfterBoot() && state.speed_kph < kMaintStillKph) openMaintenance();
     }
+    Maintenance::uiRunning();
 
+    bool standing = state.speed_kph < kMaintStillKph;
     if (anyInput && BootUi::active()) {
         // A press during the splash just skips it -- it shouldn't also
         // land the driver one screen past the cockpit.
         BootUi::skip();
+    } else if (MaintenanceUi::shown()) {
+        if (steering == Event::HookDownLong) closeMaintenance();
+    } else if (steering == Event::HookDownLong) {
+        if (standing) openMaintenance();
     } else if (anyInput && g_summaryShown) {
         // A press on the summary puts it away instead of changing screen.
         g_summaryDismissed = true;
@@ -182,6 +215,15 @@ void update(const VehicleState &state) {
         showScreen(g_active, previous);
     }
     // The phone buttons do nothing outside the LED screen.
+
+    if (MaintenanceUi::shown()) {
+        // Closed from the page, by itself after a long idle, or by driving off.
+        if (!Maintenance::active() || state.speed_kph > kMaintMovingKph) {
+            closeMaintenance();
+        } else {
+            MaintenanceUi::update(Maintenance::status());
+        }
+    }
 
     if (AmbientUi::shown()) {
         if (AmbientUi::expired()) {
@@ -225,7 +267,7 @@ void update(const VehicleState &state) {
     AmbientControl::setHeadlights(state.low_beam);
     AmbientControl::tick();
 
-    bool wantSummary = carOff && !g_summaryDismissed &&
+    bool wantSummary = carOff && !g_summaryDismissed && !MaintenanceUi::shown() &&
                        HybridStats::getSnapshot().distanceKm >= kSummaryMinKm;
     if (wantSummary && !g_summaryShown) {
         AmbientUi::hide(); // the summary outranks the LED screen

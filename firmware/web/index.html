@@ -1,0 +1,413 @@
+<!doctype html>
+<!--
+  The cockpit's maintenance page, served by src/maintenance.cpp while
+  maintenance mode is open. scripts/build_meta.py gzips it into the firmware
+  at every build. One file, nothing fetched from elsewhere: on the cockpit's
+  own network there is no internet.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0b0d">
+<title>Yaris Cockpit · Maintenance</title>
+<style>
+  :root {
+    --bg: #0a0b0d;
+    --card: #131519;
+    --line: #22252b;
+    --text: #eaf1f5;
+    --muted: #8f9ca3;
+    --cyan: #00e5ff;
+    --green: #35d94b;
+    --amber: #ffb020;
+    --red: #e03a2f;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  .eyebrow, h2, .label {
+    font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+  }
+  h1 { font-size: 34px; line-height: 1.1; margin: 4px 0 14px; letter-spacing: -.01em; }
+  h2 { margin: 0 0 12px; }
+  p { margin: 0 0 12px; }
+  .card > p:last-child { margin-bottom: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  code { font: 600 14px ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+    padding: 7px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+    font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); }
+  .dot.green { background: var(--green); box-shadow: 0 0 10px rgba(53,217,75,.6); }
+  .dot.cyan { background: var(--cyan); box-shadow: 0 0 10px rgba(0,229,255,.6); }
+  .dot.amber { background: var(--amber); }
+  .dot.red { background: var(--red); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px; margin-top: 14px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .value { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .status { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; font-weight: 600; }
+  .status.green { color: var(--green); } .status.cyan { color: var(--cyan); }
+  .status.amber { color: var(--amber); } .status.red { color: var(--red); } .status.muted { color: var(--muted); }
+
+  button, .button {
+    display: block; width: 100%; padding: 14px 16px; border-radius: 12px; border: 0; margin-top: 12px;
+    font-family: inherit; font-size: 16px; font-weight: 600; color: var(--bg); background: var(--cyan);
+    text-align: center; text-decoration: none; cursor: pointer;
+  }
+  button:disabled { background: var(--line); color: var(--muted); cursor: default; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button.danger { background: transparent; color: var(--red); border: 1px solid rgba(224,58,47,.45); }
+
+  .field { margin-top: 12px; }
+  .field label { display: block; margin-bottom: 6px; }
+  input[type=text], input[type=password] {
+    width: 100%; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-family: inherit; font-size: 16px;
+  }
+  input:focus { outline: 2px solid rgba(0,229,255,.5); outline-offset: 1px; }
+  .with-toggle { position: relative; }
+  .with-toggle input { padding-right: 64px; }
+  .toggle {
+    position: absolute; right: 6px; top: 6px; bottom: 6px; width: auto; padding: 0 10px; margin: 0;
+    background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; border: 0;
+  }
+
+  .file {
+    display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px;
+    border: 1px dashed #3a3f47; cursor: pointer;
+  }
+  .file input { display: none; }
+  .file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .pick { color: var(--cyan); font-weight: 600; }
+
+  .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 12px 0 6px; }
+  .bar > div { height: 100%; width: 0; background: var(--cyan); border-radius: 4px; transition: width .3s; }
+
+  .progress { border-color: rgba(0,229,255,.4); }
+  .progress .big { font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+
+  ul.nets { list-style: none; margin: 10px 0 0; padding: 0; }
+  ul.nets li {
+    display: flex; align-items: center; gap: 10px; padding: 11px 4px; border-top: 1px solid var(--line); cursor: pointer;
+  }
+  ul.nets li:first-child { border-top: 0; }
+  ul.nets .ssid { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .bars i { width: 3px; background: var(--line); border-radius: 1px; }
+  .bars i.on { background: var(--text); }
+  .lock { font-size: 12px; color: var(--muted); }
+
+  .hint { font-size: 14px; color: var(--muted); margin: 12px 0 0; }
+  .hint b { color: var(--text); font-weight: 600; }
+  .msg { font-size: 14px; margin-top: 10px; }
+  .msg:empty { display: none; }
+  .msg.ok { color: var(--green); } .msg.err { color: var(--red); }
+  .hidden { display: none !important; }
+  footer { text-align: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Yaris Cockpit</div>
+  <h1>Maintenance</h1>
+  <div class="pill" id="conn"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></div>
+
+  <!-- Shown while a build is being written: everything else waits. -->
+  <section class="card progress hidden" id="progressCard">
+    <h2 id="progressTitle">Updating</h2>
+    <div class="big" id="progressPct">0%</div>
+    <div class="bar"><div id="progressBar"></div></div>
+    <p class="small muted" id="progressText"></p>
+  </section>
+
+  <section class="card">
+    <h2>Firmware</h2>
+    <div class="row"><span class="muted">Installed</span><span class="value" id="build">–</span></div>
+    <div class="status muted" id="note"><span class="dot"></span><span></span></div>
+    <button id="checkBtn">Check for updates</button>
+    <p class="hint hidden" id="checkHint">Needs the internet: save your phone's hotspot below and the cockpit will join it.</p>
+  </section>
+
+  <section class="card">
+    <h2>Install from a file</h2>
+    <p class="small muted">Download <code>firmware.bin</code> from the
+      <a class="muted" id="releaseLink" href="#">firmware-latest release</a> on GitHub, then pick it here.
+      Not <code>merged-flash.bin</code>: that one is for the cable.</p>
+    <label class="file"><input type="file" id="file" accept=".bin,application/octet-stream">
+      <span class="name muted" id="fileName">No file chosen</span><span class="pick">Choose</span></label>
+    <button id="uploadBtn" disabled>Install</button>
+    <div class="msg" id="uploadMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Wi-Fi for updates</h2>
+    <div class="row"><span class="muted">Saved network</span><span class="value" id="saved">–</span></div>
+    <div class="field">
+      <div class="row" style="padding:0"><span class="label">Nearby</span>
+        <a href="#" class="small" style="color:var(--cyan);text-decoration:none" id="scanBtn">Scan</a></div>
+      <ul class="nets" id="nets"></ul>
+    </div>
+    <div class="field"><label class="label" for="ssid">Network name</label>
+      <input type="text" id="ssid" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="32"></div>
+    <div class="field"><label class="label" for="pass">Password</label>
+      <div class="with-toggle"><input type="password" id="pass" maxlength="63" autocomplete="off">
+        <button class="toggle" type="button" data-for="pass">Show</button></div></div>
+    <button id="wifiBtn">Save and connect</button>
+    <div class="msg" id="wifiMsg"></div>
+    <p class="hint">iPhone: Settings › Personal Hotspot, turn on <b>Maximize Compatibility</b>.
+      The cockpit only sees 2.4 GHz networks.</p>
+  </section>
+
+  <section class="card">
+    <h2>Cockpit network</h2>
+    <p class="small muted">Opened when the saved network is not around.</p>
+    <div class="row"><span class="muted">Name</span><span class="value" id="apName">–</span></div>
+    <div class="row"><span class="muted">Password</span><span class="value" id="apPass">–</span></div>
+    <div class="field"><label class="label" for="newAp">New password</label>
+      <div class="with-toggle"><input type="password" id="newAp" minlength="8" maxlength="63" autocomplete="off">
+        <button class="toggle" type="button" data-for="newAp">Show</button></div></div>
+    <button class="secondary" id="apBtn">Change password</button>
+    <div class="msg" id="apMsg"></div>
+  </section>
+
+  <section class="card">
+    <button class="danger" id="exitBtn" style="margin-top:0">Close maintenance</button>
+    <p class="hint" style="text-align:center">or hold <b>↓</b> on the steering wheel</p>
+  </section>
+  <footer class="small muted" id="foot"></footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let st = null;          // last /api/status
+let busy = false;       // an upload is going out from this page
+let lost = 0;           // status polls missed in a row
+
+const NOTES = {
+  up_to_date:        ['green', 'Up to date'],
+  updated:           ['cyan',  'Updated to this build'],
+  check_failed:      ['amber', 'Could not check for updates: no internet?'],
+  update_failed:     ['red',   'The update did not complete: nothing changed'],
+  rolled_back:       ['red',   'The newest build did not start: kept this one'],
+  no_network:        ['muted', 'No network saved yet'],
+  network_not_found: ['amber', 'The saved network was not found'],
+};
+
+async function api(path, body) {
+  const opt = { cache: 'no-store' };
+  if (body !== undefined) {
+    opt.method = 'POST';
+    opt.body = new URLSearchParams(body);
+  }
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), path === '/api/scan' ? 15000 : 6000);
+  opt.signal = ctl.signal;
+  try {
+    const r = await fetch(path, opt);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  } finally { clearTimeout(t); }
+}
+
+function msg(id, text, ok) {
+  const el = $(id);
+  el.textContent = text || '';
+  el.className = 'msg' + (text ? (ok ? ' ok' : ' err') : '');
+}
+
+function showProgress(title, pct, text) {
+  $('progressCard').classList.remove('hidden');
+  $('progressTitle').textContent = title;
+  $('progressPct').textContent = pct == null ? '' : pct + '%';
+  $('progressBar').style.width = (pct == null ? 100 : pct) + '%';
+  $('progressText').textContent = text;
+}
+
+function render(s) {
+  st = s;
+  const online = s.phase === 'online' || s.phase === 'checking' || s.phase === 'downloading';
+  const hotspot = s.phase === 'hotspot';
+  $('connDot').className = 'dot ' + (hotspot ? 'cyan' : 'green');
+  $('connText').textContent = hotspot
+    ? 'Cockpit network · ' + s.hotspot.ssid
+    : 'Online · ' + s.saved + ' · ' + s.address;
+
+  $('build').textContent = s.build.replace(' ', ' · ');
+  const [color, text] = NOTES[s.note] || ['muted', ''];
+  $('note').className = 'status ' + color + (text ? '' : ' hidden');
+  $('note').querySelector('.dot').className = 'dot ' + color;
+  $('note').lastElementChild.textContent = text;
+  $('checkBtn').disabled = hotspot || s.phase !== 'online';
+  $('checkBtn').textContent = s.phase === 'checking' ? 'Checking…' : 'Check for updates';
+  $('checkHint').classList.toggle('hidden', !hotspot);
+
+  $('releaseLink').href = 'https://github.com/' + s.repo + '/releases/tag/firmware-latest';
+  $('saved').textContent = s.saved || 'None';
+  $('apName').textContent = s.hotspot.ssid;
+  $('apPass').textContent = s.hotspot.password;
+  $('foot').textContent = 'Build ' + s.build + (s.ci ? '' : ' · built off GitHub');
+
+  if (s.phase === 'downloading') {
+    showProgress('Updating', s.progress, 'Downloading ' + s.newBuild + ' from GitHub. Keep the car on.');
+  } else if (s.phase === 'uploading' && !busy) {
+    showProgress('Installing', s.progress, 'A firmware.bin is being installed. Keep the car on.');
+  } else if (s.phase === 'restarting') {
+    showProgress('Restarting', null, 'Into the new build. This page comes back once the cockpit has reconnected.');
+  } else if (!busy) {
+    $('progressCard').classList.add('hidden');
+  }
+}
+
+async function poll() {
+  try {
+    const first = !st;
+    render(await api('/api/status'));
+    lost = 0;
+    // Nothing saved yet: the list is what the page is for. Otherwise a scan
+    // waits for a tap (it pauses the radio for a moment).
+    if (first && !st.saved) scan();
+  } catch (e) {
+    if (++lost >= 2) {
+      $('connDot').className = 'dot red';
+      $('connText').textContent = st && st.phase === 'restarting'
+        ? 'Restarting… waiting for the cockpit' : 'Not connected to the cockpit';
+    }
+  }
+  setTimeout(poll, 1500);
+}
+
+function bars(rssi) {
+  const n = rssi > -55 ? 4 : rssi > -67 ? 3 : rssi > -78 ? 2 : 1;
+  return '<span class="bars">' + [6, 9, 12, 14].map((h, i) =>
+    `<i style="height:${h}px" class="${i < n ? 'on' : ''}"></i>`).join('') + '</span>';
+}
+
+async function scan(ev) {
+  if (ev) ev.preventDefault();
+  const list = $('nets');
+  list.innerHTML = '<li class="muted small">Scanning…</li>';
+  try {
+    const nets = await api('/api/scan');
+    list.innerHTML = '';
+    if (!nets.length) list.innerHTML = '<li class="muted small">Nothing found</li>';
+    for (const n of nets) {
+      const li = document.createElement('li');
+      li.innerHTML = bars(n.rssi) + '<span class="ssid"></span>' + (n.secure ? '<span class="lock">🔒</span>' : '');
+      li.querySelector('.ssid').textContent = n.ssid;
+      li.onclick = () => { $('ssid').value = n.ssid; $('pass').focus(); };
+      list.appendChild(li);
+    }
+  } catch (e) {
+    list.innerHTML = '<li class="muted small">Scan failed: ' + e.message + '</li>';
+  }
+}
+
+$('scanBtn').onclick = scan;
+
+$('checkBtn').onclick = async () => {
+  $('checkBtn').disabled = true;
+  try { await api('/api/check', {}); } catch (e) { alert(e.message); }
+};
+
+$('wifiBtn').onclick = async () => {
+  const ssid = $('ssid').value.trim();
+  if (!ssid) return msg('wifiMsg', 'Pick or type a network name.');
+  try {
+    await api('/api/wifi', { ssid, password: $('pass').value });
+    msg('wifiMsg', st && st.phase === 'hotspot'
+      ? 'Saved. The cockpit now joins "' + ssid + '": join that network too, then scan the new code on the screen.'
+      : 'Saved. The cockpit now joins "' + ssid + '": scan the new code on the screen.', true);
+  } catch (e) { msg('wifiMsg', e.message); }
+};
+
+$('apBtn').onclick = async () => {
+  const password = $('newAp').value;
+  if (password.length < 8) return msg('apMsg', 'At least 8 characters.');
+  try {
+    await api('/api/hotspot', { password });
+    $('newAp').value = '';
+    msg('apMsg', 'Saved. Used the next time the cockpit opens its own network.', true);
+  } catch (e) { msg('apMsg', e.message); }
+};
+
+$('exitBtn').onclick = async () => {
+  try { await api('/api/exit', {}); } catch (e) {}
+  document.querySelector('main').innerHTML =
+    '<div class="eyebrow">Yaris Cockpit</div><h1>Closed</h1><p class="muted">Maintenance mode is off. You can close this page.</p>';
+};
+
+for (const t of document.querySelectorAll('.toggle')) {
+  t.onclick = () => {
+    const input = $(t.dataset.for);
+    input.type = input.type === 'password' ? 'text' : 'password';
+    t.textContent = input.type === 'password' ? 'Show' : 'Hide';
+  };
+}
+
+$('file').onchange = () => {
+  const f = $('file').files[0];
+  $('fileName').textContent = f ? f.name + ' · ' + (f.size / 1048576).toFixed(2) + ' MB' : 'No file chosen';
+  $('fileName').classList.toggle('muted', !f);
+  $('uploadBtn').disabled = !f;
+  msg('uploadMsg', f && /merged/i.test(f.name) ? 'That looks like merged-flash.bin: pick firmware.bin.' : '');
+};
+
+$('uploadBtn').onclick = () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  busy = true;
+  $('uploadBtn').disabled = true;
+  msg('uploadMsg', '');
+  const form = new FormData();
+  form.append('firmware', f, f.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/update');
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) showProgress('Installing', Math.round(e.loaded * 100 / e.total),
+      'Sending ' + f.name + ' to the cockpit. Keep this page open and the car on.');
+  };
+  xhr.onload = () => {
+    let j = {};
+    try { j = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200 && j.ok) {
+      showProgress('Restarting', null, 'Installed. The cockpit restarts into the new build and comes back here.');
+    } else {
+      busy = false;
+      $('progressCard').classList.add('hidden');
+      $('uploadBtn').disabled = false;
+      msg('uploadMsg', j.error || 'The upload failed.');
+    }
+  };
+  xhr.onerror = () => {
+    busy = false;
+    $('progressCard').classList.add('hidden');
+    $('uploadBtn').disabled = false;
+    msg('uploadMsg', 'The connection to the cockpit dropped.');
+  };
+  xhr.send(form);
+};
+
+poll();
+</script>
+</body>
+</html>

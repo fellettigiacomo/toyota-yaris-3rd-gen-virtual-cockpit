@@ -79,3 +79,18 @@ constexpr int CORE_AMBIENT = 1;
 constexpr int BACKLIGHT_DUTY_DAY = 255;
 constexpr int BACKLIGHT_DUTY_NIGHT = 64;
 constexpr uint32_t BACKLIGHT_FADE_MS = 1500;
+
+// Maintenance mode (src/maintenance.cpp): OTA updates and the settings page.
+// Updates come from this repository's rolling GitHub release, which the
+// build workflow (.github/workflows/build-firmware.yml) refreshes on every
+// push to main.
+constexpr const char *OTA_REPO = "fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit";
+constexpr const char *OTA_RELEASE_TAG = "firmware-latest";
+constexpr const char *MAINT_AP_SSID = "YARIS-COCKPIT"; // the cockpit's own network, when the saved one is missing
+constexpr uint32_t MAINT_JOIN_TIMEOUT_MS = 15000;      // waiting for the saved network
+constexpr uint32_t MAINT_IDLE_CLOSE_MS = 10 * 60 * 1000; // nothing pressed, no page open: close by itself
+// Mostly waiting on the network: below everything that matters on core 1.
+// The stack is for TLS (the GitHub download) and the web server together.
+constexpr int TASK_PRIO_MAINT = 2;
+constexpr int CORE_MAINT = 1;
+constexpr uint32_t STACK_SIZE_MAINT = 12288;

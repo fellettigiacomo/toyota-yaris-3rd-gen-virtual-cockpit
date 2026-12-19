@@ -41,6 +41,8 @@ jobs:
         # esptool pinned <5 so merge_bin's flag names below stay stable.
         run: pip install --upgrade platformio "esptool<5"
 
+      # scripts/build_meta.py names the build after GITHUB_SHA and
+      # GITHUB_RUN_NUMBER: the same commit and run version.json carries below.
       - name: Build firmware (${{ env.PIO_ENV }})
         run: pio run -e "$PIO_ENV"
 
@@ -73,6 +75,12 @@ jobs:
       # On main, publish the freshly built .bin to a rolling "latest" Release so
       # it's downloadable straight from the repo's Releases page (not just as a
       # workflow artifact). The tag is moved to each new main commit.
+      #
+      # The cockpit updates itself from this release (maintenance mode, see
+      # firmware/src/maintenance.cpp): it reads version.json, compares its sha
+      # with its own build's and, if they differ, downloads firmware.bin.
+      # version.json goes up last, so it never names a build whose
+      # firmware.bin is not there yet.
       - name: Publish .bin to the "latest" Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         working-directory: ${{ github.workspace }}
@@ -87,10 +95,19 @@ jobs:
           - Flash **merged-flash.bin** at offset \`0x0\` (esptool or the ESP Web Flasher), or
           - flash the parts individually: bootloader \`0x0\`, partitions \`0x8000\`, firmware \`0x10000\`.
 
-          Built from the non-demo PlatformIO env \`waveshare-esp32s3-lcd349\`."
+          Built from the non-demo PlatformIO env \`waveshare-esp32s3-lcd349\`, run #${GITHUB_RUN_NUMBER}.
+
+          **Over the air:** the cockpit installs this build by itself in maintenance mode
+          (hold the lower phone button with the car still), or upload **firmware.bin**
+          from its settings page."
+          printf '{"sha":"%s","run":%s,"size":%s,"date":"%s"}\n' \
+            "${GITHUB_SHA:0:7}" "$GITHUB_RUN_NUMBER" "$(stat -c %s firmware.bin)" \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > version.json
+          cat version.json
           gh release delete firmware-latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
           gh release create firmware-latest "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Latest firmware (non-demo)" \
             --notes "$notes"
+          gh release upload firmware-latest version.json --repo "$GITHUB_REPOSITORY"

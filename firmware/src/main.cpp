@@ -3,6 +3,8 @@
 //   canRxTask (can_decoder.cpp) - TWAI listen-only RX + DBC decode, core 1
 //   lvglTask  (display_driver.cpp) - LVGL rendering, core 0
 //   ambient   (lib/ambient) - ESP-NOW link to the WLED ambient LEDs, core 1
+//   maint     (maintenance.cpp) - OTA updates and the settings page, core 1,
+//             idle until maintenance mode is opened
 //
 // Build with `pio run -e demo` (DEMO_FAKE_DATA) to sweep the UI through
 // fake values with no TWAI/vehicle connection at all. Normal builds
@@ -15,6 +17,7 @@
 #include "usb_dump.h"
 #include "ambient_control.h"
 #include "ambient_link.h"
+#include "maintenance.h"
 
 void setup() {
     Serial.begin(SERIAL_BAUD);
@@ -27,6 +30,8 @@ void setup() {
 
     // Before the LVGL task, which ticks it from AppUi::update().
     AmbientControl::begin();
+    // Before the LVGL task too: AppUi asks it at once whether to reopen.
+    Maintenance::begin();
 
     UsbDump::begin(); // before CanDecoder, whose RX task feeds it
     CanDecoder::begin();
