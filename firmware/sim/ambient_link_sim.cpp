@@ -18,6 +18,10 @@ void begin(const char *wledSsid, int, unsigned) { std::printf("[ambient sim] lin
 void sendScene(uint8_t code) { std::printf("[ambient sim] scene code %u\n", code); }
 void sendBrightness(uint8_t code) { std::printf("[ambient sim] brightness code %u\n", code); }
 
+void pause() {}
+void resume(bool) {}
+int channel() { return 6; }
+
 Status status() { return g_status; }
 
 const char *statusName(Status s) {

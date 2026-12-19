@@ -34,6 +34,9 @@ extern const lv_font_t spacegrotesk_14_caption;     // trip-summary captions
 extern const lv_font_t spacegrotesk_16_status;      // LED screen: "AMBIENT", link state
 extern const lv_font_t spacegrotesk_20_scene;       // LED screen: previous / next scene
 extern const lv_font_t spacegrotesk_52_scene;       // LED screen: current scene name
+extern const lv_font_t spacegrotesk_16_maint;       // maintenance: title row, the note
+extern const lv_font_t spacegrotesk_22_maint;       // maintenance: the line under the address
+extern const lv_font_t spacegrotesk_40_maint;       // maintenance: the address, the network, the phase
 
 #ifdef __cplusplus
 }

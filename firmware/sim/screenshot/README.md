@@ -13,6 +13,10 @@ cd firmware/sim/screenshot
 That builds, plays the scenes, and writes `screenshots/*.png` at the panel's
 native 640×172.
 
+`./build/screenshot screenshots maintenance` (after one `render.sh`) renders
+only the maintenance frames, in seconds; convert them with
+`python3 topng.py screenshots/*.rgb`.
+
 **It takes a couple of minutes**, most of it the efficiency scene. The UI
 modules integrate against `millis()`, so the scenes run in real time rather
 than fast-forwarded — and the efficiency screen's EV share is weighted by
@@ -32,6 +36,12 @@ it is to actually drive the distance.
 | `08_ambient_northern_night_searching.png` | One more scene on, low beam on (moon), WLED being searched for |
 | `09_ambient_white_no_response.png` | The lightest scene, WLED not answering |
 | `10_ambient_off.png` | OFF: dark background, muted name |
+| `11_maint_connecting.png` | Maintenance mode opened (lower phone button held): joining the hotspot |
+| `12_maint_downloading.png` | A new build coming from GitHub |
+| `13_maint_online_updated.png` | Back after the restart, on the hotspot: the page's QR code |
+| `14_maint_online_up_to_date.png` | Same, nothing to update |
+| `15_maint_hotspot.png` | Saved network missing: the cockpit's own network, its join code |
+| `16_maint_check_failed.png` | On a network with no internet |
 
 ## Notes on the scenes
 
@@ -49,6 +59,10 @@ have to satisfy the same logic the car does:
   a launch, braking and both corners so `g_meter.cpp` can find level, learn
   which way is forward, and fill the peak tiles — exactly as it would in the
   car.
+- **Maintenance states are set, not played.** The network side
+  (`src/maintenance.cpp`) needs a radio; `../maintenance_sim.cpp` stands in
+  for it, and the scene sets each state on it. The screen drawing them is the
+  real one, and the QR codes in the frames decode (checked with OpenCV).
 - **Screens are cycled through the real BOOT-button path**, debounce included,
   rather than by reaching into `AppUi`'s internals. The LED screen is opened
   and scrolled the same way, with the steering-wheel events the sampling task

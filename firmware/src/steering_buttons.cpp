@@ -22,6 +22,9 @@ constexpr uint32_t kHookUpMaxMv = 350;
 constexpr uint32_t kHookDownMaxMv = 1700;
 constexpr int kStableSamples = 3;        // x STEERING_SAMPLE_PERIOD_MS of debounce
 constexpr uint32_t kLongPressMs = 700;
+// Maintenance mode is not something to open by brushing the button: the
+// lower phone button has to be held clearly longer than MODE.
+constexpr uint32_t kHookLongPressMs = 1500;
 constexpr int kEventQueueLen = 8;
 
 QueueHandle_t g_events = nullptr;
@@ -81,10 +84,10 @@ void samplingTask(void *) {
             longFired = false;
         }
 
-        if (stable == Button::Mode && !longFired &&
-            xTaskGetTickCount() - pressedAt >= pdMS_TO_TICKS(kLongPressMs)) {
+        if ((stable == Button::Mode || stable == Button::HookDown) && !longFired &&
+            xTaskGetTickCount() - pressedAt >= pdMS_TO_TICKS(stable == Button::Mode ? kLongPressMs : kHookLongPressMs)) {
             longFired = true;
-            emit(Event::ModeLong);
+            emit(stable == Button::Mode ? Event::ModeLong : Event::HookDownLong);
         }
 
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(STEERING_SAMPLE_PERIOD_MS));
@@ -115,6 +118,7 @@ const char *eventName(Event event) {
     case Event::ModeLong: return "MODE long";
     case Event::HookUpShort: return "hook up short";
     case Event::HookDownShort: return "hook down short";
+    case Event::HookDownLong: return "hook down long";
     }
     return "?";
 }

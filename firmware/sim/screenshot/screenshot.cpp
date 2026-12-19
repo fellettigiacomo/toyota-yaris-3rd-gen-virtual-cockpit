@@ -27,6 +27,7 @@
 #include "vehicle_state.h"
 #include "steering_buttons.h"
 #include "ambient_link.h"
+#include "maintenance.h"
 
 #include <Arduino.h>
 
@@ -132,6 +133,7 @@ Sample read() {
 // presses and WLED link state.
 namespace SteeringButtons { void simPush(Event event); }
 namespace AmbientLink { void simSetLinkStatus(Status s); }
+namespace Maintenance { void simSet(const Status &s); }
 
 namespace {
 
@@ -403,6 +405,77 @@ void sceneGMeter() {
     dump("04_gmeter");
 }
 
+// --- 11-16 maintenance ---------------------------------------------------------
+// Opened the way the driver does, holding the lower phone button at a
+// standstill; each state is then set on the stand-in (../maintenance_sim.cpp),
+// whose screen is the real one.
+Maintenance::Status maintStatus(Maintenance::Phase phase, Maintenance::Note note = Maintenance::Note::None) {
+    Maintenance::Status s;
+    s.phase = phase;
+    s.note = note;
+    return s;
+}
+
+void setText(char *dst, size_t n, const char *src) { std::snprintf(dst, n, "%s", src); }
+
+void memReport(const char *when) {
+    lv_mem_monitor_t m;
+    lv_mem_monitor(&m);
+    std::printf("  [lv_mem] %s: %u%% used, biggest free %u B, frag %u%%\n", when, m.used_pct,
+                static_cast<unsigned>(m.free_biggest_size), m.frag_pct);
+}
+
+void maintFrame(const Maintenance::Status &s, const char *name, uint32_t settleMs = 400) {
+    Maintenance::simSet(s);
+    runFor(settleMs);
+    memReport(name);
+    dump(name);
+}
+
+void sceneMaintenance() {
+    using Maintenance::Note;
+    using Maintenance::Phase;
+    using SteeringButtons::Event;
+    std::printf("11-16 maintenance\n");
+    g_carOn = true;
+    g_state.speed_kph = 0.0f;
+    gotoScreen(0);
+
+    Maintenance::Status s = maintStatus(Phase::Connecting);
+    setText(s.network, sizeof(s.network), "iPhone di Giacomo");
+    Maintenance::simSet(s);
+    press(Event::HookDownLong, 300);
+    runFor(500); // the sweep part-way across
+    dump("11_maint_connecting");
+
+    s = maintStatus(Phase::Downloading);
+    setText(s.network, sizeof(s.network), "iPhone di Giacomo");
+    setText(s.newBuild, sizeof(s.newBuild), "#58 e4f5a6b");
+    s.progressPct = 48;
+    maintFrame(s, "12_maint_downloading");
+
+    s = maintStatus(Phase::Online, Note::Updated);
+    setText(s.network, sizeof(s.network), "iPhone di Giacomo");
+    setText(s.address, sizeof(s.address), "172.20.10.3");
+    maintFrame(s, "13_maint_online_updated");
+
+    s.note = Note::UpToDate;
+    maintFrame(s, "14_maint_online_up_to_date");
+
+    s = maintStatus(Phase::Hotspot, Note::NetworkNotFound);
+    setText(s.network, sizeof(s.network), "YARIS-COCKPIT");
+    setText(s.password, sizeof(s.password), "K7MQ2XPR");
+    setText(s.address, sizeof(s.address), "192.168.4.1");
+    maintFrame(s, "15_maint_hotspot");
+
+    s = maintStatus(Phase::Online, Note::CheckFailed);
+    setText(s.network, sizeof(s.network), "iPhone di Giacomo");
+    setText(s.address, sizeof(s.address), "172.20.10.3");
+    maintFrame(s, "16_maint_check_failed");
+
+    press(Event::HookDownLong, 300); // closed again
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -420,6 +493,15 @@ int main(int argc, char **argv) {
 
     AppUi::build();
 
+    // `screenshot <dir> maintenance`: only the maintenance frames, quickly.
+    if (argc > 2 && std::string(argv[2]) == "maintenance") {
+        for (int i = 0; i < 6000 / 16; i++) step(16); // splash over
+        while (CockpitUi::sweeping()) step(16);
+        memReport("before maintenance");
+        sceneMaintenance();
+        return 0;
+    }
+
     sceneBoot();
     sceneCockpit();
     sceneAmbient();
@@ -427,6 +509,7 @@ int main(int argc, char **argv) {
     sceneEfficiency();
     sceneGMeter();
     sceneSummary();
+    sceneMaintenance();
 
     std::printf("done -- run topng.py over the .rgb files\n");
     return 0;
