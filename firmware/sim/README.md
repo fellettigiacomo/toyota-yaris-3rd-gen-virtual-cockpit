@@ -48,6 +48,10 @@ cmake -B build -DCMAKE_PREFIX_PATH=$(brew --prefix)
   the check, the download, the restart, back online) instead of touching a
   network; the screen is the real one. Only at a standstill, as in the car:
   the drive log has to be at 0 km/h.
+- **P** is a long press of the upper phone button: the next profile, and its
+  welcome. The simulator starts with no profiles (there is no page here to
+  make them), so it shows "No profiles yet"; `screenshot welcome` boots with
+  three.
 - Close the window (or Cmd+Q) to quit.
 
 ## Caveat

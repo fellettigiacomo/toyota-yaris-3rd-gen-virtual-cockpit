@@ -15,7 +15,10 @@ native 640×172.
 
 `./build/screenshot screenshots maintenance` (after one `render.sh`) renders
 only the maintenance frames, in seconds; convert them with
-`python3 topng.py screenshots/*.rgb`.
+`python3 topng.py screenshots/*.rgb`. `./build/screenshot screenshots welcome`
+renders the profile frames, also in seconds: it boots with three profiles
+made, as the page would, which the main run must not (a new board has none),
+so `render.sh` runs it as a second pass.
 
 **It takes a couple of minutes**, most of it the efficiency scene. The UI
 modules integrate against `millis()`, so the scenes run in real time rather
@@ -42,6 +45,12 @@ it is to actually drive the distance.
 | `14_maint_online_up_to_date.png` | Same, nothing to update |
 | `15_maint_hotspot.png` | Saved network missing: the cockpit's own network, its join code |
 | `16_maint_check_failed.png` | On a network with no internet |
+| `17_maint_syncing_leds.png` | Sending this build's LED scenes to WLED, first thing |
+| `18_welcome_boot.png` | Boot with profiles: the splash gives way to the first one's welcome over the blurred cockpit |
+| `19_welcome_reveal.png` | The welcome going: the words gone, the blur clearing, the gauges sweeping |
+| `20_welcome_switch.png` | Upper phone button held: the second profile, on the energy-flow screen, Latin-1 name |
+| `21_welcome_long_name.png` | The third: 16 characters, the most a name can have, still on one line (a wider one puts "Welcome," above it) |
+| `22_no_profiles.png` | The button held with no profiles made |
 
 ## Notes on the scenes
 

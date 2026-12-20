@@ -89,6 +89,10 @@ constexpr const char *OTA_RELEASE_TAG = "firmware-latest";
 constexpr const char *MAINT_AP_SSID = "YARIS-COCKPIT"; // the cockpit's own network, when the saved one is missing
 constexpr uint32_t MAINT_JOIN_TIMEOUT_MS = 15000;      // waiting for the saved network
 constexpr uint32_t MAINT_IDLE_CLOSE_MS = 10 * 60 * 1000; // nothing pressed, no page open: close by itself
+// Sending the scenes to WLED (maintenance.cpp): its access point, AMBIENT_WLED_SSID,
+// joined with this password until another is set on the page (WLED's own default).
+constexpr const char *MAINT_WLED_DEFAULT_PASS = "wled1234";
+constexpr uint32_t MAINT_WLED_JOIN_TIMEOUT_MS = 10000;
 // Mostly waiting on the network: below everything that matters on core 1.
 // The stack is for TLS (the GitHub download) and the web server together.
 constexpr int TASK_PRIO_MAINT = 2;

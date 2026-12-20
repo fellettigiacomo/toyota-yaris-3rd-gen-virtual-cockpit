@@ -8,6 +8,8 @@
 #include "ambient_ui.h"
 #include "maintenance_ui.h"
 #include "maintenance.h"
+#include "welcome_ui.h"
+#include "profiles.h"
 #include "glow.h"
 #include "colors.h"
 #include "screen_nav.h"
@@ -18,6 +20,7 @@
 #include "accel_timer.h"
 #include "g_meter.h"
 #include "ambient_control.h"
+#include "ambient_scenes.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
@@ -38,9 +41,18 @@
 // everything; holding it again closes it, and so does driving off. While it
 // is open no other input does anything.
 //
+// Profiles (profiles.h): the active one is put in place at boot, behind the
+// splash -- its screen, its LED scene -- and greeted ("Welcome, <name>",
+// welcome_ui.h) as the splash goes. Holding the upper phone button (Off
+// Hook) with the car standing still switches to the next one, the same way;
+// with none made yet, it says so. A profile made or changed on the
+// maintenance page comes on when maintenance closes. The LED screen and the
+// screen button change what is shown, never a profile.
+//
 // Overlays rank: the boot splash first (any input skips it), then the
-// maintenance screen, then the trip summary (any input puts it away; it also
-// closes the LED screen when it comes up), then the LED screen.
+// maintenance screen, then the welcome (any input but another switch puts it
+// away), then the trip summary (any input puts it away; it also closes the
+// LED screen when it comes up), then the LED screen.
 //
 // The cockpit cluster is never hidden: it sits above the other screens'
 // content and CockpitUi::setCompact() animates it between its full layout and
@@ -74,6 +86,14 @@ bool g_summaryShown = false;
 bool g_summaryDismissed = false; // tapped away; stays away until the car is back on
 bool g_farewellSent = false;     // WLED's goodbye, once per switch-off
 
+// Profiles: what was last put in place, to tell whether the page changed it.
+bool g_firstUpdate = true;
+bool g_sweepPending = false; // the gauge sweep waits for the welcome to go
+bool g_applied = false;
+int g_appliedIndex = -1;
+Profiles::Profile g_appliedProfile;
+enum class Greeting : uint8_t { None, Welcome, NoProfiles };
+
 // Maintenance opens only at a standstill, and closes once the car is clearly
 // moving (CAN speed noise at rest stays well below this).
 constexpr float kMaintStillKph = 1.0f;
@@ -81,13 +101,9 @@ constexpr float kMaintMovingKph = 5.0f;
 
 void openMaintenance() {
     AmbientUi::hide();
+    WelcomeUi::skip();
     Maintenance::start();
     MaintenanceUi::show();
-}
-
-void closeMaintenance() {
-    Maintenance::stop();
-    MaintenanceUi::hide();
 }
 
 lv_obj_t *createContentContainer(lv_obj_t *parent) {
@@ -121,6 +137,22 @@ void fadeIn(lv_obj_t *c, uint32_t delayMs) {
     lv_anim_start(&a);
 }
 
+// No animation: the screen a profile starts on, put in place behind the
+// welcome, which takes a picture of it at once.
+void showScreenNow(int active) {
+    for (int i = 0; i < ScreenCount; i++) {
+        if (!g_content[i]) continue;
+        lv_anim_del(g_content[i], nullptr);
+        if (i == active) {
+            fadeExec(g_content[i], LV_OPA_COVER);
+            lv_obj_clear_flag(g_content[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(g_content[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    CockpitUi::setCompact(active != ScreenCockpit, false);
+}
+
 void showScreen(int active, int previous) {
     for (int i = 0; i < ScreenCount; i++) {
         if (!g_content[i] || i == active) continue;
@@ -131,6 +163,67 @@ void showScreen(int active, int previous) {
         fadeIn(g_content[active], previous == ScreenCockpit ? kFadeDelayFromCockpitMs : kFadeDelayMs);
     }
     CockpitUi::setCompact(active != ScreenCockpit);
+}
+
+// The active profile's screen and LED scene. The scene goes out after WLED's
+// welcome if this is the boot (AmbientControl holds it).
+void applyProfile(const Profiles::List &list) {
+    const Profiles::Profile *p = list.current();
+    if (!p) return;
+    int screen = p->screen < ScreenCount ? p->screen : ScreenCockpit;
+    if (screen != g_active) {
+        g_active = screen;
+        showScreenNow(screen);
+    }
+    int scene = Profiles::sceneIndex(p->scene);
+    if (scene >= 0 && scene != AmbientControl::scene()) AmbientControl::select(scene);
+    g_applied = true;
+    g_appliedIndex = list.active;
+    g_appliedProfile = *p;
+}
+
+// Holding Off Hook: the next profile, put in place and greeted.
+Greeting switchProfile() {
+    AmbientUi::hide();
+    if (Profiles::next() < 0) return Greeting::NoProfiles;
+    applyProfile(Profiles::list());
+    return Greeting::Welcome;
+}
+
+// Closing maintenance: the page may have made the first profile, or changed
+// or deleted the active one. Whatever is active now comes on, greeted, if it
+// is not what was in place (only at a standstill: driving off closes
+// maintenance too, and then it waits for the next start or switch).
+Greeting closeMaintenance(bool standing) {
+    Maintenance::stop();
+    MaintenanceUi::hide();
+    Profiles::List list = Profiles::list();
+    const Profiles::Profile *p = list.current();
+    if (!standing || !p) return Greeting::None;
+    if (g_applied && g_appliedIndex == list.active && Profiles::equal(*p, g_appliedProfile)) return Greeting::None;
+    applyProfile(list);
+    return Greeting::Welcome;
+}
+
+void greet(Greeting g) {
+    if (g == Greeting::NoProfiles) {
+        WelcomeUi::showNoProfiles();
+        return;
+    }
+    if (g != Greeting::Welcome) return;
+    Profiles::List list = Profiles::list();
+    const Profiles::Profile *p = list.current();
+    if (!p) return;
+    int scene = Profiles::sceneIndex(p->scene);
+    WelcomeUi::Content c;
+    c.name = p->name;
+    c.screen = Profiles::kScreenNames[p->screen < Profiles::kScreenCount ? p->screen : 0];
+    c.scene = scene >= 0 ? AmbientScenes::kScenes[scene].name : nullptr;
+    c.sceneColor = scene >= 0 ? AmbientScenes::kScenes[scene].color1 : 0;
+    c.index = list.active;
+    c.count = list.count;
+    // During the splash it waits, laid out, for the splash to go.
+    WelcomeUi::showWelcome(c, BootUi::active());
 }
 } // namespace
 
@@ -157,6 +250,7 @@ void build() {
     // Above the screens, below the splash.
     SummaryUi::build(scr);
     AmbientUi::build(scr);
+    WelcomeUi::build(scr);
     MaintenanceUi::build(scr);
 
     // Last, so it is drawn above every screen; it removes itself when done.
@@ -175,28 +269,44 @@ void update(const VehicleState &state) {
     Event steering = SteeringButtons::poll();
     bool anyInput = bootPressed || tapped || steering != Event::None;
     // The splash just went (played out or skipped): run the gauge sweep now,
-    // so it is seen rather than played behind the logos.
+    // so it is seen rather than played behind the logos -- or behind the
+    // welcome, which rises out of the splash and has it wait.
     if (g_bootShown && !BootUi::active()) {
         g_bootShown = false;
-        CockpitUi::startSweep();
+        if (WelcomeUi::shown()) {
+            WelcomeUi::play();
+            g_sweepPending = true;
+        } else {
+            CockpitUi::startSweep();
+        }
         // An update just restarted the board: maintenance picks up where it
         // was, to show how it went (and to confirm the new build).
         if (Maintenance::reopenAfterBoot() && state.speed_kph < kMaintStillKph) openMaintenance();
     }
+    if (g_sweepPending && !WelcomeUi::covering()) {
+        g_sweepPending = false;
+        CockpitUi::startSweep();
+    }
     Maintenance::uiRunning();
 
     bool standing = state.speed_kph < kMaintStillKph;
+    Greeting greeting = Greeting::None; // shown once the screens below are updated
     if (anyInput && BootUi::active()) {
         // A press during the splash just skips it -- it shouldn't also
         // land the driver one screen past the cockpit.
         BootUi::skip();
     } else if (MaintenanceUi::shown()) {
-        if (steering == Event::HookDownLong) closeMaintenance();
+        if (steering == Event::HookDownLong) greeting = closeMaintenance(standing);
     } else if (steering == Event::HookDownLong) {
         if (standing) openMaintenance();
     } else if (anyInput && g_summaryShown) {
         // A press on the summary puts it away instead of changing screen.
         g_summaryDismissed = true;
+    } else if (steering == Event::HookUpLong) {
+        // Also over the welcome: holding again goes on to the next profile.
+        if (standing) greeting = switchProfile();
+    } else if (anyInput && WelcomeUi::covering()) {
+        WelcomeUi::skip();
     } else if (AmbientUi::shown()) {
         if (steering == Event::ModeShort || steering == Event::ModeLong) {
             AmbientUi::hide();
@@ -214,12 +324,12 @@ void update(const VehicleState &state) {
         g_active = (g_active + 1) % ScreenCount;
         showScreen(g_active, previous);
     }
-    // The phone buttons do nothing outside the LED screen.
+    // Outside the LED screen the phone buttons only do their long presses.
 
     if (MaintenanceUi::shown()) {
         // Closed from the page, by itself after a long idle, or by driving off.
         if (!Maintenance::active() || state.speed_kph > kMaintMovingKph) {
-            closeMaintenance();
+            greeting = closeMaintenance(standing);
         } else {
             MaintenanceUi::update(Maintenance::status());
         }
@@ -289,6 +399,25 @@ void update(const VehicleState &state) {
     } else if (g_active == ScreenGMeter) {
         GMeterUi::update(state);
     }
+
+    // First update: the active profile goes in place behind the splash, and
+    // its welcome is laid out (on the cluster as just updated) to follow the
+    // splash. Not when maintenance reopens to finish an update.
+    if (g_firstUpdate) {
+        g_firstUpdate = false;
+        Profiles::List list = Profiles::list();
+        if (list.current()) {
+            applyProfile(list);
+            if (!Maintenance::reopenAfterBoot()) greeting = Greeting::Welcome;
+        }
+        // The screen it starts on has not been updated yet: once, now, so
+        // the welcome's picture of it shows live values.
+        if (g_active == ScreenEnergy) EnergyFlowUi::update(state);
+        else if (g_active == ScreenEfficiency) EfficiencyUi::update(state);
+        else if (g_active == ScreenGMeter) GMeterUi::update(state);
+    }
+    // Last, so its picture of the screen behind it is of this update's.
+    greet(greeting);
 }
 
 } // namespace AppUi

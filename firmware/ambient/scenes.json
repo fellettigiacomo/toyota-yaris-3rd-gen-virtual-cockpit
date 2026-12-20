@@ -1,18 +1,31 @@
 {
-  "_comment": "Ambient LED scenes: the single source for the firmware table and WLED's remote.json. Edit, then run scripts/gen_ambient.py. 'preset' is the WLED preset ID. Order = order on screen. 'colors' are the two stops of the screen background, taken from the preset's palette. 'events' are presets the cockpit fires on its own (car on/off).",
+  "_comment": "Ambient LED scenes: the single source for the firmware table and WLED's presets.json and remote.json. Edit, then run scripts/gen_ambient.py; the cockpit sends both files to WLED in maintenance mode. 'preset' is the WLED preset ID, 'wled' the preset exactly as WLED stores it (no 'bri': a scene never overrides the day/night level). Order = order on screen. 'colors' are the two stops of the screen background, taken from the preset's palette. 'presets' are WLED presets that are not scenes (the events' steps). 'events' are presets the cockpit fires on its own (car on/off); in a playlist, \"default\" stands for the default scene's preset.",
   "default": "riviera",
   "brightness": { "day_pct": 85, "night_pct": 35, "transition_s": 2.0 },
   "scenes": [
-    { "id": "riviera",  "name": "RIVIERA",        "preset": 2, "colors": ["#7BFBEC", "#0081BE"], "_wled": "Flow, palette Beach" },
-    { "id": "velvet",   "name": "VELVET DRIVE",   "preset": 3, "colors": ["#5600FF", "#FF0000"], "_wled": "Flow, palette Analogous" },
-    { "id": "northern", "name": "NORTHERN DRIVE", "preset": 4, "colors": ["#00C817", "#01052D"], "_wled": "Flow, palette Aurora" },
-    { "id": "redline",  "name": "REDLINE",        "preset": 5, "colors": ["#F20C08", "#1A0000"], "_wled": "Flow, palette Red Flash" },
-    { "id": "spectrum", "name": "SPECTRUM",       "preset": 6, "colors": ["#FF0040", "#4000FF"], "_wled": "Rainbow" },
-    { "id": "white",    "name": "WHITE",          "preset": 7, "colors": ["#FFFFFF", "#6B6B6B"], "_wled": "Solid, 255,255,255" },
-    { "id": "off",      "name": "OFF",            "off": true, "colors": ["#1A1A1A", "#000000"] }
+    { "id": "riviera", "name": "RIVIERA", "preset": 2, "colors": ["#7BFBEC", "#0081BE"],
+      "wled": {"n":"Riviera","ql":"🏖️","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":110,"sx":57,"ix":128,"c1":128,"c2":128,"c3":16,"pal":22,"mi":true,"rev":false}]} },
+    { "id": "velvet", "name": "VELVET DRIVE", "preset": 3, "colors": ["#5600FF", "#FF0000"],
+      "wled": {"n":"Velvet Drive","ql":"🎨","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":110,"sx":57,"ix":128,"c1":128,"c2":128,"c3":16,"pal":18,"mi":true,"rev":false}]} },
+    { "id": "northern", "name": "NORTHERN DRIVE", "preset": 4, "colors": ["#00C817", "#01052D"],
+      "wled": {"n":"Northern Drive","ql":"🌌","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":110,"sx":57,"ix":128,"c1":128,"c2":128,"c3":16,"pal":50,"mi":true,"rev":false}]} },
+    { "id": "redline", "name": "REDLINE", "preset": 5, "colors": ["#F20C08", "#1A0000"],
+      "wled": {"n":"Redline","ql":"🔴","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":110,"sx":57,"ix":128,"c1":128,"c2":128,"c3":16,"pal":66,"mi":true,"rev":false}]} },
+    { "id": "spectrum", "name": "SPECTRUM", "preset": 6, "colors": ["#FF0040", "#4000FF"],
+      "wled": {"n":"Spectrum","ql":"🌈","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":9,"sx":12,"ix":128,"pal":0,"mi":true,"rev":false}]} },
+    { "id": "white", "name": "WHITE", "preset": 7, "colors": ["#FFFFFF", "#6B6B6B"],
+      "wled": {"n":"White","ql":"💡","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":0,"pal":0,"mi":true,"rev":false,"col":[[255,255,255],[0,0,0],[0,0,0]]}]} },
+    { "id": "off", "name": "OFF", "off": true, "colors": ["#1A1A1A", "#000000"] }
   ],
+  "presets": {
+    "1": {"n":"Launch Sequence","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":40,"sx":255,"ix":220,"c1":0,"o1":true,"o2":false,"pal":22,"mi":true,"rev":false,"col":[[0,200,255],[0,0,0],[0,0,0]]}]},
+    "8": {"n":"Farewell Scan","on":true,"bs":0,"tt":10,"seg":[{"id":0,"fx":40,"sx":200,"ix":220,"c1":0,"o1":false,"o2":false,"pal":22,"mi":true,"rev":false,"col":[[0,200,255],[0,0,0],[0,0,0]]}]},
+    "9": {"n":"Fade Out","on":false,"tt":30}
+  },
   "events": {
-    "welcome":  { "preset": 20, "_wled": "Ignition: Launch Sequence 5 s, then Riviera. Also WLED's boot preset." },
-    "farewell": { "preset": 21, "_wled": "Last Light: Farewell Scan 3 s, then Fade Out" }
+    "welcome": { "preset": 20, "_comment": "Also WLED's boot preset (LED Preferences: Apply preset at boot).",
+      "wled": {"n":"Ignition","ql":"👋","on":true,"playlist":{"ps":[1,"default"],"dur":[50,0],"transition":[10,10],"repeat":0}} },
+    "farewell": { "preset": 21,
+      "wled": {"n":"Last Light","ql":"🌙","on":true,"playlist":{"ps":[8,9],"dur":[30,0],"transition":[10,30],"repeat":0}} }
   }
 }

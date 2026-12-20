@@ -10,6 +10,8 @@
 // WLED's boot playlist ends too, so the two agree without a word sent.
 // Selecting a scene previews it on the LEDs after kPreviewDelayMs without
 // further changes, so scrolling past three scenes sends only the fourth.
+// Nothing is sent during the first kWelcomeMs: a scene selected at boot (the
+// active profile's) takes over once WLED's welcome has played out.
 //
 // Brightness follows the headlights: night once they have been on for
 // kHeadlightHoldMs, day again once they have been off as long. WLED boots at

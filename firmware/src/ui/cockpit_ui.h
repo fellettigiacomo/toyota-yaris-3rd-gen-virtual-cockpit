@@ -16,7 +16,9 @@ void build(lv_obj_t *parent);
 
 // Animates between the cockpit layout (false) and the compact one every other
 // screen uses (true): a narrow centre column, gauges reduced to edge rails.
-void setCompact(bool compact);
+// `animate` false jumps straight there (a profile's screen, put in place
+// behind the welcome).
+void setCompact(bool compact, bool animate = true);
 
 // Pushes a fresh VehicleState into the widget tree.
 void update(const VehicleState &state);

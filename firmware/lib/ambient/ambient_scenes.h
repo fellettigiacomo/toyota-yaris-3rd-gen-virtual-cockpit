@@ -7,6 +7,7 @@
 namespace AmbientScenes {
 
 struct Scene {
+    const char *id;   // stable: profiles store a scene by it
     const char *name;
     uint8_t code;     // WiZmote button code, mapped to a WLED preset in remote.json
     uint32_t color1;  // screen background, 0xRRGGBB
@@ -14,13 +15,13 @@ struct Scene {
 };
 
 constexpr Scene kScenes[] = {
-    {"RIVIERA", 30, 0x7BFBEC, 0x0081BE}, // riviera
-    {"VELVET DRIVE", 31, 0x5600FF, 0xFF0000}, // velvet
-    {"NORTHERN DRIVE", 32, 0x00C817, 0x01052D}, // northern
-    {"REDLINE", 33, 0xF20C08, 0x1A0000}, // redline
-    {"SPECTRUM", 34, 0xFF0040, 0x4000FF}, // spectrum
-    {"WHITE", 35, 0xFFFFFF, 0x6B6B6B}, // white
-    {"OFF", 36, 0x1A1A1A, 0x000000}, // off
+    {"riviera", "RIVIERA", 30, 0x7BFBEC, 0x0081BE},
+    {"velvet", "VELVET DRIVE", 31, 0x5600FF, 0xFF0000},
+    {"northern", "NORTHERN DRIVE", 32, 0x00C817, 0x01052D},
+    {"redline", "REDLINE", 33, 0xF20C08, 0x1A0000},
+    {"spectrum", "SPECTRUM", 34, 0xFF0040, 0x4000FF},
+    {"white", "WHITE", 35, 0xFFFFFF, 0x6B6B6B},
+    {"off", "OFF", 36, 0x1A1A1A, 0x000000},
 };
 constexpr int kCount = sizeof(kScenes) / sizeof(kScenes[0]);
 constexpr int kDefault = 0; // what WLED's boot playlist ends on

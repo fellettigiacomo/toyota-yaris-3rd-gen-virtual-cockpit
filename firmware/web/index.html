@@ -3,7 +3,8 @@
   The cockpit's maintenance page, served by src/maintenance.cpp while
   maintenance mode is open. scripts/build_meta.py gzips it into the firmware
   at every build. One file, nothing fetched from elsewhere: on the cockpit's
-  own network there is no internet.
+  own network there is no internet. Driver profiles (src/profiles.h) are made
+  here and nowhere else.
 -->
 <html lang="en">
 <head>
@@ -122,6 +123,35 @@
   .msg:empty { display: none; }
   .msg.ok { color: var(--green); } .msg.err { color: var(--red); }
   .hidden { display: none !important; }
+
+  .head { display: flex; justify-content: space-between; align-items: baseline; }
+  ul.profiles { list-style: none; margin: 0; padding: 0; }
+  ul.profiles li {
+    display: flex; align-items: center; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--line); cursor: pointer;
+  }
+  ul.profiles li:first-child { border-top: 0; padding-top: 2px; }
+  ul.profiles li.empty { display: block; cursor: default; }
+  .avatar {
+    width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    font-weight: 700; font-size: 18px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45);
+  }
+  .who { flex: 1; min-width: 0; }
+  .who .n { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who .m { display: block; font-size: 14px; color: var(--muted); }
+  .badge {
+    flex: none; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--cyan); border: 1px solid rgba(0,229,255,.45); border-radius: 999px; padding: 3px 8px;
+  }
+  .chev { color: var(--muted); font-size: 22px; line-height: 1; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button.choice {
+    display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    font-size: 15px; font-weight: 600; text-align: left;
+  }
+  button.choice.on { border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); }
+  .swatch { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+  .editor h3 { margin: 0 0 4px; font-size: 20px; }
   footer { text-align: center; margin-top: 16px; }
 </style>
 </head>
@@ -137,6 +167,28 @@
     <div class="big" id="progressPct">0%</div>
     <div class="bar"><div id="progressBar"></div></div>
     <p class="small muted" id="progressText"></p>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>Profiles</h2><span class="small muted" id="profCount"></span></div>
+    <div id="profView">
+      <ul class="profiles" id="profList"><li class="empty muted small">Loading…</li></ul>
+      <button class="secondary" id="profAdd">Add a profile</button>
+      <div class="msg" id="profMsg"></div>
+      <p class="hint">The active profile is greeted at start-up and sets the screen and the LED effect.
+        Hold <b>↑</b> on the steering wheel, at a standstill, to switch to the next.</p>
+    </div>
+    <div class="editor hidden" id="editor">
+      <h3 id="pTitle">New profile</h3>
+      <div class="field"><label class="label" for="pName">Name</label>
+        <input type="text" id="pName" maxlength="32" autocomplete="off" placeholder="Shown as “Welcome, name”"></div>
+      <div class="field"><span class="label">Start on</span><div class="choices" id="pScreens" style="margin-top:6px"></div></div>
+      <div class="field"><span class="label">LED effect</span><div class="choices" id="pScenes" style="margin-top:6px"></div></div>
+      <button id="pSave">Save profile</button>
+      <button class="secondary" id="pCancel">Cancel</button>
+      <button class="danger" id="pDelete">Delete profile</button>
+      <div class="msg" id="pMsg"></div>
+    </div>
   </section>
 
   <section class="card">
@@ -156,6 +208,22 @@
       <span class="name muted" id="fileName">No file chosen</span><span class="pick">Choose</span></label>
     <button id="uploadBtn" disabled>Install</button>
     <div class="msg" id="uploadMsg"></div>
+  </section>
+
+  <section class="card">
+    <h2>Ambient LEDs</h2>
+    <div class="row"><span class="muted">WLED</span><span class="value" id="wledNet">–</span></div>
+    <div class="row"><span class="muted">Scenes in this build</span><span class="value" id="wledFiles">–</span></div>
+    <div class="status muted" id="ledNote"><span class="dot"></span><span></span></div>
+    <p class="small muted" style="margin-top:10px">The cockpit gives WLED its presets and remote map by itself
+      whenever an update changes the scenes, joining WLED's network for a few seconds.</p>
+    <button id="syncBtn">Send scenes to WLED</button>
+    <div class="msg" id="ledMsg"></div>
+    <div class="field"><label class="label" for="wledPass">WLED network password</label>
+      <div class="with-toggle"><input type="password" id="wledPass" minlength="8" maxlength="63" autocomplete="off">
+        <button class="toggle" type="button" data-for="wledPass">Show</button></div></div>
+    <button class="secondary" id="wledPassBtn">Save password</button>
+    <div class="msg" id="wledPassMsg"></div>
   </section>
 
   <section class="card">
@@ -210,7 +278,20 @@ const NOTES = {
   rolled_back:       ['red',   'The newest build did not start: kept this one'],
   no_network:        ['muted', 'No network saved yet'],
   network_not_found: ['amber', 'The saved network was not found'],
+  leds_synced:       ['green', 'LED scenes sent to WLED'],
+  led_sync_failed:   ['amber', 'The LED scenes could not be sent: see Ambient LEDs'],
 };
+
+const LEDS = {
+  synced:  ['green', 'WLED has this build\'s scenes'],
+  pending: ['amber', 'WLED does not have this build\'s scenes yet'],
+  syncing: ['cyan',  'Sending the scenes to WLED…'],
+  failed:  ['red',   'Not sent'],
+};
+
+let prof = null;      // last /api/profiles
+let editing = null;   // profile being edited: its index, -1 for a new one
+let pick = { screen: 0, scene: '' };
 
 async function api(path, body) {
   const opt = { cache: 'no-store' };
@@ -243,10 +324,15 @@ function showProgress(title, pct, text) {
   $('progressText').textContent = text;
 }
 
+function status(id, color, text) {
+  $(id).className = 'status ' + color + (text ? '' : ' hidden');
+  $(id).querySelector('.dot').className = 'dot ' + color;
+  $(id).lastElementChild.textContent = text;
+}
+
 function render(s) {
   st = s;
-  const online = s.phase === 'online' || s.phase === 'checking' || s.phase === 'downloading';
-  const hotspot = s.phase === 'hotspot';
+  const hotspot = s.own;
   $('connDot').className = 'dot ' + (hotspot ? 'cyan' : 'green');
   $('connText').textContent = hotspot
     ? 'Cockpit network · ' + s.hotspot.ssid
@@ -254,9 +340,7 @@ function render(s) {
 
   $('build').textContent = s.build.replace(' ', ' · ');
   const [color, text] = NOTES[s.note] || ['muted', ''];
-  $('note').className = 'status ' + color + (text ? '' : ' hidden');
-  $('note').querySelector('.dot').className = 'dot ' + color;
-  $('note').lastElementChild.textContent = text;
+  status('note', color, text);
   $('checkBtn').disabled = hotspot || s.phase !== 'online';
   $('checkBtn').textContent = s.phase === 'checking' ? 'Checking…' : 'Check for updates';
   $('checkHint').classList.toggle('hidden', !hotspot);
@@ -266,6 +350,15 @@ function render(s) {
   $('apName').textContent = s.hotspot.ssid;
   $('apPass').textContent = s.hotspot.password;
   $('foot').textContent = 'Build ' + s.build + (s.ci ? '' : ' · built off GitHub');
+
+  const L = s.leds;
+  $('wledNet').textContent = L.ssid + (L.channel > 0 ? ' · channel ' + L.channel : ' · not seen');
+  $('wledFiles').textContent = L.files;
+  const [lc, lt] = LEDS[L.state] || ['muted', ''];
+  status('ledNote', lc, L.state === 'failed' && L.error ? L.error : lt);
+  $('syncBtn').disabled = L.state === 'syncing' || L.channel <= 0;
+  $('syncBtn').textContent = L.state === 'syncing' ? 'Sending…' : 'Send scenes to WLED';
+  if (!$('wledPass').value && document.activeElement !== $('wledPass')) $('wledPass').placeholder = L.password;
 
   if (s.phase === 'downloading') {
     showProgress('Updating', s.progress, 'Downloading ' + s.newBuild + ' from GitHub. Keep the car on.');
@@ -283,6 +376,7 @@ async function poll() {
     const first = !st;
     render(await api('/api/status'));
     lost = 0;
+    if (!prof) loadProfiles();
     // Nothing saved yet: the list is what the page is for. Otherwise a scan
     // waits for a tap (it pauses the radio for a moment).
     if (first && !st.saved) scan();
@@ -323,6 +417,146 @@ async function scan(ev) {
 }
 
 $('scanBtn').onclick = scan;
+
+// --- profiles ------------------------------------------------------------------
+
+const titleCase = (s) => s.toLowerCase().replace(/(^|[\s-])\S/g, (c) => c.toUpperCase());
+const sceneOf = (id) => prof.scenes.find((x) => x.id === id);
+const swatch = (sc) => sc ? `linear-gradient(135deg, ${sc.colors[0]}, ${sc.colors[1]})` : 'var(--line)';
+
+async function loadProfiles() {
+  try {
+    prof = await api('/api/profiles');
+    renderProfiles();
+  } catch (e) {
+    $('profList').innerHTML = '<li class="empty muted small">Could not load the profiles: ' + e.message + '</li>';
+  }
+}
+
+function renderProfiles() {
+  const list = $('profList');
+  list.innerHTML = '';
+  $('profCount').textContent = prof.profiles.length + ' of ' + prof.max;
+  if (!prof.profiles.length) {
+    list.innerHTML = '<li class="empty muted small">None yet. Without one the cockpit starts as it always has, with no welcome.</li>';
+  }
+  prof.profiles.forEach((p, i) => {
+    const sc = sceneOf(p.scene);
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="avatar"></span><span class="who"><span class="n"></span><span class="m"></span></span>' +
+      (i === prof.active ? '<span class="badge">Active</span>' : '') + '<span class="chev">›</span>';
+    li.querySelector('.avatar').textContent = [...p.name][0].toUpperCase();
+    li.querySelector('.avatar').style.background = swatch(sc);
+    li.querySelector('.n').textContent = p.name;
+    li.querySelector('.m').textContent = prof.screens[p.screen] + ' · ' + (sc ? titleCase(sc.name) : 'effect no longer there');
+    li.onclick = () => openEditor(i);
+    list.appendChild(li);
+  });
+  $('profAdd').classList.toggle('hidden', prof.profiles.length >= prof.max);
+  $('profAdd').className = (prof.profiles.length ? 'secondary' : '') + (prof.profiles.length >= prof.max ? ' hidden' : '');
+}
+
+function choices(box, items, selected, onPick) {
+  box.innerHTML = '';
+  items.forEach((it) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choice' + (it.value === selected ? ' on' : '');
+    if (it.swatch) b.innerHTML = `<span class="swatch" style="background:${it.swatch}"></span>`;
+    b.appendChild(document.createTextNode(it.label));
+    b.onclick = () => {
+      for (const o of box.children) o.classList.remove('on');
+      b.classList.add('on');
+      onPick(it.value);
+    };
+    box.appendChild(b);
+  });
+}
+
+function openEditor(i) {
+  editing = i;
+  const p = i >= 0 ? prof.profiles[i] : { name: '', screen: 0, scene: prof.scenes[0].id };
+  pick = { screen: p.screen, scene: p.scene };
+  $('pTitle').textContent = i >= 0 ? 'Edit profile' : 'New profile';
+  $('pName').value = p.name;
+  choices($('pScreens'), prof.screens.map((n, k) => ({ value: k, label: n })), pick.screen, (v) => { pick.screen = v; });
+  choices($('pScenes'), prof.scenes.map((sc) => ({ value: sc.id, label: titleCase(sc.name), swatch: swatch(sc) })),
+    pick.scene, (v) => { pick.scene = v; });
+  $('pDelete').classList.toggle('hidden', i < 0);
+  msg('pMsg', '');
+  msg('profMsg', '');
+  $('profView').classList.add('hidden');
+  $('editor').classList.remove('hidden');
+}
+
+function closeEditor() {
+  editing = null;
+  $('editor').classList.add('hidden');
+  $('profView').classList.remove('hidden');
+  renderProfiles();
+}
+
+// What the welcome screen's font can show (src/profiles.cpp checks the same).
+function nameProblem(n) {
+  if (!n) return 'Give the profile a name.';
+  if ([...n].length > 16) return 'The name is too long: 16 characters at most.';
+  for (const ch of n) {
+    const c = ch.codePointAt(0);
+    if (!((c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff)))
+      return 'The name can hold letters (accented ones too), digits and punctuation, but no emoji.';
+  }
+  return '';
+}
+
+$('profAdd').onclick = () => openEditor(-1);
+$('pCancel').onclick = closeEditor;
+
+$('pSave').onclick = async () => {
+  const name = $('pName').value.trim();
+  const bad = nameProblem(name);
+  if (bad) return msg('pMsg', bad);
+  try {
+    await api('/api/profile', { index: editing, name, screen: pick.screen, scene: pick.scene });
+    const index = editing >= 0 ? editing : prof.profiles.length;
+    await loadProfiles();
+    closeEditor();
+    msg('profMsg', index === prof.active
+      ? 'Saved. ' + name + ' comes on when maintenance closes.'
+      : 'Saved. Hold ↑ on the steering wheel to switch to ' + name + '.', true);
+  } catch (e) { msg('pMsg', e.message); }
+};
+
+$('pDelete').onclick = async () => {
+  const p = prof.profiles[editing];
+  if (!confirm('Delete ' + p.name + '?')) return;
+  try {
+    await api('/api/profile/delete', { index: editing });
+    await loadProfiles();
+    closeEditor();
+    msg('profMsg', 'Deleted ' + p.name + '.', true);
+  } catch (e) { msg('pMsg', e.message); }
+};
+
+// --- LEDs ----------------------------------------------------------------------
+
+$('syncBtn').onclick = async () => {
+  $('syncBtn').disabled = true;
+  try {
+    await api('/api/leds/sync', {});
+    msg('ledMsg', st && st.own ? 'Sending: a few seconds.'
+      : 'Sending. The cockpit leaves this network for a few seconds: this page reconnects by itself.', true);
+  } catch (e) { msg('ledMsg', e.message); }
+};
+
+$('wledPassBtn').onclick = async () => {
+  const password = $('wledPass').value;
+  if (password.length < 8) return msg('wledPassMsg', 'At least 8 characters, as in WLED (WiFi Setup, AP password).');
+  try {
+    await api('/api/leds/password', { password });
+    $('wledPass').value = '';
+    msg('wledPassMsg', 'Saved. Used the next time the scenes are sent.', true);
+  } catch (e) { msg('wledPassMsg', e.message); }
+};
 
 $('checkBtn').onclick = async () => {
   $('checkBtn').disabled = true;

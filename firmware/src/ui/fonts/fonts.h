@@ -37,6 +37,8 @@ extern const lv_font_t spacegrotesk_52_scene;       // LED screen: current scene
 extern const lv_font_t spacegrotesk_16_maint;       // maintenance: title row, the note
 extern const lv_font_t spacegrotesk_22_maint;       // maintenance: the line under the address
 extern const lv_font_t spacegrotesk_40_maint;       // maintenance: the address, the network, the phase
+extern const lv_font_t spacegrotesk_44_welcome;     // welcome: "Welcome,"
+extern const lv_font_t spacegrotesk_44_name;        // welcome: the profile's name
 
 #ifdef __cplusplus
 }

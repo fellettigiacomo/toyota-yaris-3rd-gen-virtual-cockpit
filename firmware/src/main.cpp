@@ -18,6 +18,7 @@
 #include "ambient_control.h"
 #include "ambient_link.h"
 #include "maintenance.h"
+#include "profiles.h"
 
 void setup() {
     Serial.begin(SERIAL_BAUD);
@@ -30,8 +31,10 @@ void setup() {
 
     // Before the LVGL task, which ticks it from AppUi::update().
     AmbientControl::begin();
-    // Before the LVGL task too: AppUi asks it at once whether to reopen.
+    // Before the LVGL task too: AppUi asks it at once whether to reopen, and
+    // puts the active profile in place on its first update.
     Maintenance::begin();
+    Profiles::begin();
 
     UsbDump::begin(); // before CanDecoder, whose RX task feeds it
     CanDecoder::begin();

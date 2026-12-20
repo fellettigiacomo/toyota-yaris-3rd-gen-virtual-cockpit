@@ -22,8 +22,8 @@ constexpr uint32_t kHookUpMaxMv = 350;
 constexpr uint32_t kHookDownMaxMv = 1700;
 constexpr int kStableSamples = 3;        // x STEERING_SAMPLE_PERIOD_MS of debounce
 constexpr uint32_t kLongPressMs = 700;
-// Maintenance mode is not something to open by brushing the button: the
-// lower phone button has to be held clearly longer than MODE.
+// Maintenance mode and a profile switch are not things to set off by brushing
+// a button: the phone buttons have to be held clearly longer than MODE.
 constexpr uint32_t kHookLongPressMs = 1500;
 constexpr int kEventQueueLen = 8;
 
@@ -51,6 +51,16 @@ Event shortEvent(Button button) {
     case Button::Mode: return Event::ModeShort;
     case Button::HookUp: return Event::HookUpShort;
     case Button::HookDown: return Event::HookDownShort;
+    case Button::None: break;
+    }
+    return Event::None;
+}
+
+Event longEvent(Button button) {
+    switch (button) {
+    case Button::Mode: return Event::ModeLong;
+    case Button::HookUp: return Event::HookUpLong;
+    case Button::HookDown: return Event::HookDownLong;
     case Button::None: break;
     }
     return Event::None;
@@ -84,10 +94,10 @@ void samplingTask(void *) {
             longFired = false;
         }
 
-        if ((stable == Button::Mode || stable == Button::HookDown) && !longFired &&
+        if (stable != Button::None && !longFired &&
             xTaskGetTickCount() - pressedAt >= pdMS_TO_TICKS(stable == Button::Mode ? kLongPressMs : kHookLongPressMs)) {
             longFired = true;
-            emit(stable == Button::Mode ? Event::ModeLong : Event::HookDownLong);
+            emit(longEvent(stable));
         }
 
         vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(STEERING_SAMPLE_PERIOD_MS));
@@ -119,6 +129,7 @@ const char *eventName(Event event) {
     case Event::HookUpShort: return "hook up short";
     case Event::HookDownShort: return "hook down short";
     case Event::HookDownLong: return "hook down long";
+    case Event::HookUpLong: return "hook up long";
     }
     return "?";
 }

@@ -3,6 +3,9 @@
 #include "build_info.h"
 #include "web_page.h"
 #include "ambient_link.h"
+#include "ambient_scenes.h"
+#include "ambient_wled_files.h"
+#include "profiles.h"
 
 #include <Arduino.h>
 #include <DNSServer.h>
@@ -43,12 +46,16 @@ namespace {
 //                the new build did not start and the bootloader rolled back
 //   ota_try      the GitHub build being installed (its commit)
 //   bad_sha      a GitHub build that rolled back: never installed by itself again
+//   wled_pass    WLED's access point's password (MAINT_WLED_DEFAULT_PASS until set)
+//   wled_hash    the scenes WLED was last given (AmbientWledFiles::kHash)
 constexpr const char *kNs = "maint";
 
 char g_ssid[33] = {};
 char g_pass[65] = {};
 char g_apPass[65] = {};
 char g_badSha[16] = {};
+char g_wledPass[65] = {};
+char g_wledHash[16] = {};
 
 bool g_reopen = false;     // this boot came from an update or an upload
 bool g_rolledBack = false; // ... and the bootloader went back to the old build
@@ -61,6 +68,10 @@ void loadSettings() {
     p.getString("pass", g_pass, sizeof(g_pass));
     p.getString("ap_pass", g_apPass, sizeof(g_apPass));
     p.getString("bad_sha", g_badSha, sizeof(g_badSha));
+    if (!p.getString("wled_pass", g_wledPass, sizeof(g_wledPass))) {
+        strncpy(g_wledPass, MAINT_WLED_DEFAULT_PASS, sizeof(g_wledPass) - 1);
+    }
+    p.getString("wled_hash", g_wledHash, sizeof(g_wledHash));
     p.end();
 }
 
@@ -106,13 +117,22 @@ std::atomic<uint32_t> g_lastActivityMs{0};
 std::atomic<bool> g_confirmed{false};
 
 // Requests from the page, carried out by the task between two requests.
-enum Request : uint8_t { kNone = 0, kRejoin = 1, kCheck = 2, kRestart = 4 };
+enum Request : uint8_t { kNone = 0, kRejoin = 1, kCheck = 2, kRestart = 4, kSyncLeds = 8 };
 std::atomic<uint8_t> g_requests{0};
 
 char g_buildName[32] = {};
 
 bool stopping() { return g_stopReq.load(); }
 void touch() { g_lastActivityMs = millis(); }
+
+// The LEDs' scenes, as the page sees them. Only the maintenance task (the
+// session and the page's handlers, which it runs) touches these.
+enum class LedState : uint8_t { Pending, Syncing, Synced, Failed };
+LedState g_ledState = LedState::Pending;
+char g_ledError[128] = {};
+bool g_ledTried = false; // sent (or tried) by itself this boot
+
+bool ledsInSync() { return strcmp(g_wledHash, AmbientWledFiles::kHash) == 0; }
 
 // --- rollback --------------------------------------------------------------
 
@@ -185,6 +205,7 @@ const char *phaseName(Phase p) {
     case Phase::Restarting: return "restarting";
     case Phase::Online: return "online";
     case Phase::Hotspot: return "hotspot";
+    case Phase::SyncingLeds: return "syncing_leds";
     }
     return "?";
 }
@@ -199,6 +220,8 @@ const char *noteName(Note n) {
     case Note::RolledBack: return "rolled_back";
     case Note::NoNetwork: return "no_network";
     case Note::NetworkNotFound: return "network_not_found";
+    case Note::LedsSynced: return "leds_synced";
+    case Note::LedSyncFailed: return "led_sync_failed";
     }
     return "";
 }
@@ -227,7 +250,19 @@ void handleStatus() {
     j += ",\"saved\":" + jsonString(g_ssid);
     j += ",\"hotspot\":{\"ssid\":" + jsonString(MAINT_AP_SSID) + ",\"password\":" + jsonString(g_apPass) + "}";
     j += ",\"repo\":" + jsonString(OTA_REPO);
+    j += ",\"own\":" + String(g_hotspot ? "true" : "false"); // on the cockpit's own network
     j += ",\"rssi\":" + String(g_hotspot ? 0 : WiFi.RSSI());
+    bool synced = ledsInSync() && g_ledState != LedState::Syncing;
+    const char *led = synced ? "synced"
+                      : g_ledState == LedState::Syncing ? "syncing"
+                      : g_ledState == LedState::Failed  ? "failed"
+                                                        : "pending";
+    j += ",\"leds\":{\"state\":" + jsonString(led);
+    j += ",\"error\":" + jsonString(synced ? "" : g_ledError);
+    j += ",\"ssid\":" + jsonString(AMBIENT_WLED_SSID);
+    j += ",\"password\":" + jsonString(g_wledPass);
+    j += ",\"channel\":" + String(AmbientLink::channel());
+    j += ",\"files\":" + jsonString(AmbientWledFiles::kHash) + "}";
     j += "}";
     sendJson(200, j);
 }
@@ -299,6 +334,74 @@ void handleCheck() {
     touch();
     if (g_hotspot) return sendError(409, "Not on the internet: the cockpit is on its own network.");
     g_requests |= kCheck;
+    sendOk();
+}
+
+void handleWledPassword() {
+    touch();
+    String pass = g_server.arg("password");
+    if (pass.length() < 8 || pass.length() > 63) return sendError(400, "A WLED network password is 8 to 63 characters.");
+    copy(g_wledPass, sizeof(g_wledPass), pass.c_str());
+    Preferences p;
+    p.begin(kNs, false);
+    p.putString("wled_pass", g_wledPass);
+    p.end();
+    sendOk();
+}
+
+void handleSyncLeds() {
+    touch();
+    if (AmbientLink::channel() <= 0) return sendError(409, "WLED has not been seen since the cockpit started: is it on?");
+    g_requests |= kSyncLeds;
+    sendOk();
+}
+
+// --- profiles --------------------------------------------------------------------
+
+void handleProfiles() {
+    touch();
+    Profiles::List list = Profiles::list();
+    String j = "{\"max\":" + String(Profiles::kMax) + ",\"active\":" + String(list.active) + ",\"profiles\":[";
+    for (int i = 0; i < list.count; i++) {
+        const Profiles::Profile &p = list.items[i];
+        if (i) j += ",";
+        j += "{\"name\":" + jsonString(p.name) + ",\"screen\":" + String(p.screen) + ",\"scene\":" + jsonString(p.scene) + "}";
+    }
+    j += "],\"screens\":[";
+    for (int i = 0; i < Profiles::kScreenCount; i++) {
+        if (i) j += ",";
+        j += jsonString(Profiles::kScreenNames[i]);
+    }
+    j += "],\"scenes\":[";
+    for (int i = 0; i < AmbientScenes::kCount; i++) {
+        const AmbientScenes::Scene &sc = AmbientScenes::kScenes[i];
+        char colors[24];
+        snprintf(colors, sizeof(colors), "\"#%06X\",\"#%06X\"", static_cast<unsigned>(sc.color1),
+                 static_cast<unsigned>(sc.color2));
+        if (i) j += ",";
+        j += "{\"id\":" + jsonString(sc.id) + ",\"name\":" + jsonString(sc.name) + ",\"colors\":[" + colors + "]}";
+    }
+    j += "]}";
+    sendJson(200, j);
+}
+
+int argInt(const char *name, int fallback) {
+    String v = g_server.arg(name);
+    return v.isEmpty() ? fallback : v.toInt();
+}
+
+void handleProfileSave() {
+    touch();
+    const char *err = Profiles::save(argInt("index", -1), g_server.arg("name").c_str(), argInt("screen", -1),
+                                     g_server.arg("scene").c_str());
+    if (err) return sendError(400, err);
+    sendOk();
+}
+
+void handleProfileDelete() {
+    touch();
+    const char *err = Profiles::remove(argInt("index", -1));
+    if (err) return sendError(400, err);
     sendOk();
 }
 
@@ -401,6 +504,11 @@ void setupRoutes() {
     g_server.on("/api/check", HTTP_POST, handleCheck);
     g_server.on("/api/exit", HTTP_POST, handleExit);
     g_server.on("/api/update", HTTP_POST, handleUploadDone, handleUpload);
+    g_server.on("/api/leds/password", HTTP_POST, handleWledPassword);
+    g_server.on("/api/leds/sync", HTTP_POST, handleSyncLeds);
+    g_server.on("/api/profiles", HTTP_GET, handleProfiles);
+    g_server.on("/api/profile", HTTP_POST, handleProfileSave);
+    g_server.on("/api/profile/delete", HTTP_POST, handleProfileDelete);
     g_server.onNotFound(handleNotFound);
 }
 
@@ -557,6 +665,104 @@ void checkForUpdate() {
     if (!stopping()) setNote(Note::UpdateFailed);
 }
 
+// --- WLED --------------------------------------------------------------------------
+
+// One file to WLED's /upload, the way its file editor sends it. nullptr if
+// WLED took it, else why not, for the page.
+const char *sendToWled(const char *host, const char *name, const char *data) {
+    static const char kBoundary[] = "----YarisCockpit";
+    char head[192], tail[48], url[48], type[64];
+    int headLen = snprintf(head, sizeof(head),
+                           "--%s\r\nContent-Disposition: form-data; name=\"data\"; filename=\"%s\"\r\n"
+                           "Content-Type: application/json\r\n\r\n",
+                           kBoundary, name);
+    int tailLen = snprintf(tail, sizeof(tail), "\r\n--%s--\r\n", kBoundary);
+    snprintf(url, sizeof(url), "http://%s/upload", host);
+    snprintf(type, sizeof(type), "multipart/form-data; boundary=%s", kBoundary);
+    int len = static_cast<int>(strlen(data));
+
+    esp_http_client_config_t c = {};
+    c.url = url;
+    c.method = HTTP_METHOD_POST;
+    c.timeout_ms = 8000;
+    esp_http_client_handle_t h = esp_http_client_init(&c);
+    esp_http_client_set_header(h, "Content-Type", type);
+    auto writeAll = [&](const char *p, int n) {
+        while (n > 0) {
+            int w = esp_http_client_write(h, p, n);
+            if (w <= 0) return false;
+            p += w;
+            n -= w;
+        }
+        return true;
+    };
+    int code = -1;
+    if (esp_http_client_open(h, headLen + len + tailLen) == ESP_OK && writeAll(head, headLen) && writeAll(data, len) &&
+        writeAll(tail, tailLen) && esp_http_client_fetch_headers(h) >= 0) {
+        code = esp_http_client_get_status_code(h);
+    }
+    esp_http_client_close(h);
+    esp_http_client_cleanup(h);
+    Serial.printf("[maint] %s to WLED: HTTP %d\n", name, code);
+    switch (code) {
+    case 200: return nullptr;
+    case 401: return "WLED asks for its settings PIN: remove the PIN in WLED (Config, Security) and send again.";
+    case 403: return "WLED refused the files.";
+    case -1: return "WLED did not answer.";
+    default: return "WLED did not take the files.";
+    }
+}
+
+// Joins WLED's access point on the station side (with the cockpit's own one
+// up, on the same channel: it was opened there), sends both files, leaves.
+void syncLeds() {
+    g_ledTried = true;
+    g_ledState = LedState::Syncing;
+    g_ledError[0] = '\0';
+    setPhase(Phase::SyncingLeds);
+    Serial.printf("[maint] sending the scenes (%s) to WLED\n", AmbientWledFiles::kHash);
+
+    const char *err = nullptr;
+    int ch = AmbientLink::channel();
+    if (ch <= 0) err = "WLED has not been seen since the cockpit started: is it on?";
+    if (!err) {
+        WiFi.persistent(false);
+        WiFi.setAutoReconnect(false);
+        if (!g_hotspot) WiFi.mode(WIFI_STA);
+        WiFi.begin(AMBIENT_WLED_SSID, g_wledPass[0] ? g_wledPass : nullptr, ch);
+        uint32_t start = millis();
+        while (WiFi.status() != WL_CONNECTED && !err) {
+            if (stopping()) err = "Maintenance closed first.";
+            else if (millis() - start >= MAINT_WLED_JOIN_TIMEOUT_MS)
+                err = "Could not join WLED's network: check its password below.";
+            serve();
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
+    if (!err) {
+        String host = WiFi.gatewayIP().toString();
+        err = sendToWled(host.c_str(), "/presets.json", AmbientWledFiles::kPresets);
+        if (!err) err = sendToWled(host.c_str(), "/remote.json", AmbientWledFiles::kRemote);
+    }
+    WiFi.disconnect(false, true);
+
+    if (err) {
+        g_ledState = LedState::Failed;
+        copy(g_ledError, sizeof(g_ledError), err);
+        setNote(Note::LedSyncFailed);
+        Serial.printf("[maint] WLED not synced: %s\n", err);
+        return;
+    }
+    g_ledState = LedState::Synced;
+    copy(g_wledHash, sizeof(g_wledHash), AmbientWledFiles::kHash);
+    Preferences p;
+    p.begin(kNs, false);
+    p.putString("wled_hash", g_wledHash);
+    p.end();
+    setNote(Note::LedsSynced);
+    Serial.println("[maint] WLED has the scenes");
+}
+
 // --- network -----------------------------------------------------------------
 
 bool join() {
@@ -623,6 +829,10 @@ bool session() {
         s = Status{};
         s.phase = Phase::Connecting; // with no network named: just starting up
     });
+    // WLED is missing this build's scenes: first that, while the radio is
+    // free. Once per boot by itself; a failure waits for the page.
+    if (!ledsInSync() && !g_ledTried && AmbientLink::channel() > 0) syncLeds();
+    if (stopping()) return false;
     bool joined = g_ssid[0] && join();
     if (stopping()) return false;
 
@@ -660,6 +870,23 @@ bool session() {
         if ((req & kCheck) && !g_hotspot) {
             checkForUpdate();
             if (!stopping()) setPhase(Phase::Online);
+        }
+        if (req & kSyncLeds) {
+            if (g_hotspot) {
+                // The page stays: only the station side goes to WLED.
+                AmbientLink::pause();
+                syncLeds();
+                AmbientLink::resume(true);
+                if (!stopping()) setPhase(Phase::Hotspot);
+            } else {
+                // Off the saved network for a few seconds; the page waits.
+                WiFi.disconnect(false, true);
+                vTaskDelay(pdMS_TO_TICKS(200));
+                syncLeds();
+                if (stopping()) return false;
+                if (!join()) return true; // start over: back on it, or on the cockpit's own
+                setPhase(Phase::Online);
+            }
         }
         if (stopping()) return false;
         if (millis() - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS) {

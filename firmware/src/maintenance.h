@@ -19,7 +19,15 @@
 //      http://192.168.4.1, with a captive portal so it opens by itself.
 //
 // The page sets the network, the access point's password, checks for an
-// update again, and takes a firmware.bin uploaded from the phone.
+// update again, and takes a firmware.bin uploaded from the phone. It is also
+// where driver profiles are made and edited (profiles.h).
+//
+// The ambient LEDs: WLED's presets.json and remote.json are built into the
+// firmware (ambient/scenes.json, scripts/gen_ambient.py). When this build's
+// differ from the last ones sent, a session starts by sending them: the
+// station joins WLED's access point (YARIS) for a few seconds and uploads
+// both through WLED's /upload, as its file editor does; WLED takes them
+// without a restart. Tried once per boot by itself, again from the page.
 //
 // Rollback: a new build only counts as good once it has booted and brought
 // the network up (step 2 or 3 reached), or -- if maintenance could not
@@ -40,6 +48,7 @@ enum class Phase : uint8_t {
     Restarting,  // the new build is written: about to boot it
     Online,      // on the saved network: page at http://<address>
     Hotspot,     // own access point: page at http://192.168.4.1
+    SyncingLeds, // sending the scenes to WLED
 };
 
 // What the last step came to, shown under the address.
@@ -52,6 +61,8 @@ enum class Note : uint8_t {
     RolledBack,      // the newest build did not start: kept this one
     NoNetwork,       // Hotspot: no network saved yet
     NetworkNotFound, // Hotspot: the saved network did not answer
+    LedsSynced,      // WLED has this build's scenes now
+    LedSyncFailed,   // ... and could not be given them: the page says why
 };
 
 struct Status {

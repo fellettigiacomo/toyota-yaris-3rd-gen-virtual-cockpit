@@ -12,6 +12,7 @@
 #include "steering_buttons.h"
 #include "ambient_control.h"
 #include "ambient_link.h"
+#include "profiles.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -73,12 +74,14 @@ int main(int, char **) {
     CanDecoder::begin();
     AmbientControl::begin();
     AmbientLink::begin("YARIS");
+    Profiles::begin(); // none: the desktop has no NVS, and none are made here
     AppUi::build();
 
     std::printf("Yaris virtual cockpit simulator -- press SPACE or click anywhere in the window to "
                 "cycle screens, D to toggle the USB CAN dump indicator, close the window to quit.\n"
                 "Steering wheel: M = MODE short, L = MODE long (LED screen), UP / DOWN = phone "
-                "buttons. N = low beam on/off, W = cycle the WLED link state.\n");
+                "buttons, H = hold the lower one (maintenance), P = hold the upper one (next profile).\n"
+                "N = low beam on/off, W = cycle the WLED link state.\n");
 
     bool lowBeam = false;
     int linkState = 0;
@@ -108,6 +111,8 @@ int main(int, char **) {
                 SteeringButtons::simPush(SteeringButtons::Event::HookDownShort);
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_h) {
                 SteeringButtons::simPush(SteeringButtons::Event::HookDownLong);
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_p) {
+                SteeringButtons::simPush(SteeringButtons::Event::HookUpLong);
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_n) {
                 lowBeam = !lowBeam;
                 std::printf("[sim] low beam %s\n", lowBeam ? "on" : "off");

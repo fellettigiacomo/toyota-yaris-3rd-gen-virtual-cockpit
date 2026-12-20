@@ -18,7 +18,8 @@ car's own CAN bus, reverse-engineered from scratch.
 ## Screens
 
 Press MODE on the steering wheel, the board's BOOT button, or tap the panel
-to switch screen. Holding the lower phone button opens
+to switch screen. Holding the upper phone button switches
+[profile](#profiles); holding the lower one opens
 [maintenance mode](#maintenance-mode-and-updates-over-the-air). Speed and RPM or EV stay on every screen: leaving the
 cockpit, they slide into a narrow column in the middle (gear and KM/H fade
 out, to leave the speed as large as the column allows) and the side gauges
@@ -64,6 +65,27 @@ switched off the LEDs play their goodbye.
 ![Ambient LEDs](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/07_ambient_velvet.png?raw=true)
 ![Ambient LEDs at night](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/08_ambient_northern_night_searching.png?raw=true)
 
+## Profiles
+
+Up to three, each a name, the screen the cockpit starts on and the LED
+effect it starts with. There are none until one is made on the
+[maintenance page](#maintenance-mode-and-updates-over-the-air), and with none
+the cockpit starts as it always did.
+
+With a profile, the boot splash gives way to **Welcome, <name>** over a
+blurred picture of the screen it starts on, with the blue of the cockpit's
+glow as a halo behind the words; then the blur clears onto the live screen
+and the gauges sweep. The LEDs take the profile's effect once WLED's own
+welcome has played out.
+
+Hold the upper phone button (Off Hook) for a second and a half, at a
+standstill, to switch to the next profile: same welcome, its screen and its
+LEDs. Any other button puts the welcome away early. Changing screen or LED
+scene afterwards does not change the profile.
+
+![Welcome](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/18_welcome_boot.png?raw=true)
+![Switching profile](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/20_welcome_switch.png?raw=true)
+
 ## Hardware
 
 - Waveshare ESP32-S3-Touch-LCD-3.49 (640×172 strip, onboard QMI8658 IMU)
@@ -101,17 +123,26 @@ screen.
   to night brightness, and the display dims with them.
 - *Car off*: the LEDs play a farewell and fade out.
 
+**The presets live in the cockpit.** The scenes, with WLED's presets
+themselves, the welcome and farewell playlists and the code map, are all in
+[`firmware/ambient/scenes.json`](firmware/ambient/scenes.json);
+`python3 firmware/scripts/gen_ambient.py` turns it into the firmware's scene
+table and WLED's `presets.json` and `remote.json`, which are built into the
+firmware. When WLED does not have this build's, maintenance mode sends them
+first thing: it joins WLED's access point for a few seconds and uploads both,
+as WLED's own file editor would. Change a scene, push, update over the air:
+WLED follows without being touched.
+
 **Setting it up.**
 
-1. Flash WLED on the controller and create one preset per scene, plus the
-   welcome and farewell playlists.
-2. List the scenes in
-   [`firmware/ambient/scenes.json`](firmware/ambient/scenes.json) — name,
-   WLED preset, screen colours — and run `python3 firmware/scripts/gen_ambient.py`.
-   It writes both the firmware's scene table and `wled/remote.json`.
-3. In WLED: enable ESP-NOW, add the MAC the cockpit prints at boot
+1. Flash WLED on the controller.
+2. In WLED: enable ESP-NOW, add the MAC the cockpit prints at boot
    (`[ambient] this board: ...`) to *Linked MACs*, keep the `YARIS` access
-   point always on, and upload `remote.json` from `http://<wled>/edit`.
+   point always on, set preset 20 (the welcome) as *Apply preset at boot*, and
+   leave the settings PIN off (WLED would refuse the upload).
+3. Open maintenance mode once: it sends the presets. If WLED's access point
+   has a password other than WLED's default (`wled1234`), enter it on the
+   page first, under *Ambient LEDs*.
 
 Step-by-step WLED settings and the full code table are in
 [`firmware/ambient/README.md`](firmware/ambient/README.md).
@@ -126,15 +157,17 @@ Step-by-step WLED settings and the full code table are in
 Hold the lower phone button (On Hook) for a second and a half with the car
 standing still. The cockpit then:
 
-1. **Joins the saved network**, normally the phone's hotspot.
-2. **If it gets there, checks GitHub** for the latest build of `main` (the
+1. **Sends the LED scenes to WLED**, if WLED does not have this build's yet
+   (see [Ambient lighting](#ambient-lighting)): a few seconds.
+2. **Joins the saved network**, normally the phone's hotspot.
+3. **If it gets there, checks GitHub** for the latest build of `main` (the
    rolling [`firmware-latest`](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/releases/tag/firmware-latest)
    release, which the build workflow refreshes on every push). A different
    build is downloaded and installed, and the board restarts into it, straight
    back into maintenance mode.
-3. **Shows a QR code** with the address of its settings page: scan it with
+4. **Shows a QR code** with the address of its settings page: scan it with
    the phone's camera.
-4. **If the saved network is not there** (or none is saved yet), it opens a
+5. **If the saved network is not there** (or none is saved yet), it opens a
    network of its own, `YARIS-COCKPIT`. The QR code then joins it, and the
    page opens by itself at `http://192.168.4.1`. The password is made up at
    first boot and shown on the screen.
@@ -147,13 +180,15 @@ and ten idle minutes close it too.
 ![Maintenance: own network](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/15_maint_hotspot.png?raw=true)
 
 **The settings page** ([`firmware/web/index.html`](firmware/web/index.html))
-saves the network to join (with a list of the ones nearby), changes the
-cockpit network's password, checks for updates again, and installs a
-`firmware.bin` picked on the phone: download it from the release beforehand,
-for when there is no internet. Not `merged-flash.bin`: that one is for the
-cable, and the cockpit refuses it.
+makes and edits the [profiles](#profiles) (a profile made or changed there
+comes on, with its welcome, when maintenance closes), saves the network to
+join (with a list of the ones nearby), changes the cockpit network's
+password, checks for updates again, sends the LED scenes to WLED again, and
+installs a `firmware.bin` picked on the phone: download it from the release
+beforehand, for when there is no internet. Not `merged-flash.bin`: that one
+is for the cable, and the cockpit refuses it.
 
-<img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/online.png?raw=true" width="260"> <img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/hotspot.png?raw=true" width="260">
+<img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/online.png?raw=true" width="260"> <img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/profile_edit.png?raw=true" width="260"> <img src="https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/web/screenshots/hotspot.png?raw=true" width="260">
 
 **Safety nets.**
 
@@ -176,7 +211,9 @@ cable, and the cockpit refuses it.
   other; from then on, over the air.
 - While maintenance mode is open the LEDs keep their scene. On the
   cockpit's own network they still take commands (it opens on WLED's
-  channel); on the hotspot they wait until it closes.
+  channel); on the hotspot they wait until it closes. Sending the scenes
+  again from the page takes the cockpit off the hotspot for a few seconds
+  (the page waits for it); on its own network the page stays.
 
 ## Build
 

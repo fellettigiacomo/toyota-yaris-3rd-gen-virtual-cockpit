@@ -64,5 +64,10 @@ MAINT_RANGE="0x20-0x7E,0xA0-0xFF,0x2019,0x2026,0x2192,0x2193"
 gen_range "$SEMIBOLD" spacegrotesk_16_maint 16 "$MAINT_RANGE" # title row, the note under the address
 gen_range "$MEDIUM"   spacegrotesk_22_maint 22 "$MAINT_RANGE" # the line under the address
 gen_range "$BOLD"     spacegrotesk_40_maint 40 "$MAINT_RANGE" # the address, the network, the phase
+# Welcome screen (src/ui/welcome_ui.cpp). Its caption uses the maintenance
+# fonts; the name is typed on the page, which takes what this range holds
+# (src/profiles.cpp checks it).
+gen_range "$MEDIUM"   spacegrotesk_44_welcome 44 "0x20-0x7E"           # "Welcome,"
+gen_range "$BOLD"     spacegrotesk_44_name    44 "0x20-0x7E,0xA0-0xFF" # the profile's name, "No profiles yet"
 
 echo "done -- regenerated src/ui/fonts/*.c"

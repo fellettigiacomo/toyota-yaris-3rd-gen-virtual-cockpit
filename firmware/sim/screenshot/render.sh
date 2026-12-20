@@ -11,6 +11,8 @@ cmake --build build -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 
 mkdir -p screenshots
 ./build/screenshot screenshots
+# The profile frames boot with profiles made, which the run above must not.
+./build/screenshot screenshots welcome
 python3 topng.py screenshots/*.rgb
 rm -f screenshots/*.rgb
 

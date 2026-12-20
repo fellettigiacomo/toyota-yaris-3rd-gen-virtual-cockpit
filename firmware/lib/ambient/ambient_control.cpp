@@ -14,6 +14,7 @@ constexpr uint32_t kWelcomeMs = 6000; // WLED's boot playlist: welcome, then the
 
 int g_scene = AmbientScenes::kDefault;
 bool g_sceneDirty = false;
+bool g_sceneSent = false; // a scene (or the farewell) has been sent since boot
 uint32_t g_sceneChangedMs = 0;
 
 bool g_lightsRaw = false;
@@ -33,8 +34,11 @@ void begin() {
 void tick() {
     uint32_t now = millis();
 
-    if (g_sceneDirty && now - g_sceneChangedMs >= kPreviewDelayMs) {
+    // Not over WLED's welcome either: a profile's scene picked at boot waits
+    // for it to play out.
+    if (g_sceneDirty && now - g_sceneChangedMs >= kPreviewDelayMs && now - g_bootMs >= kWelcomeMs) {
         g_sceneDirty = false;
+        g_sceneSent = true;
         AmbientLink::sendScene(AmbientScenes::kScenes[g_scene].code);
     }
 
@@ -52,8 +56,10 @@ int scene() { return g_scene; }
 void select(int index) {
     if (index < 0 || index >= AmbientScenes::kCount) return;
     g_scene = index;
-    g_sceneDirty = true;
     g_sceneChangedMs = millis();
+    // WLED's boot playlist ends on the default scene by itself: nothing to
+    // send for it until something else has been.
+    g_sceneDirty = g_sceneSent || index != AmbientScenes::kDefault;
 }
 
 void next() { select((g_scene + 1) % AmbientScenes::kCount); }
@@ -69,6 +75,7 @@ void setHeadlights(bool on) {
 bool night() { return g_night; }
 
 void farewell() {
+    g_sceneSent = true;
     AmbientLink::sendScene(AmbientScenes::kCodeFarewell);
 }
 

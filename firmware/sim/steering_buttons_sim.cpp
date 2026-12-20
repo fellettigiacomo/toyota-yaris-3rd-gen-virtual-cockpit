@@ -30,6 +30,7 @@ const char *eventName(Event event) {
     case Event::HookUpShort: return "hook up short";
     case Event::HookDownShort: return "hook down short";
     case Event::HookDownLong: return "hook down long";
+    case Event::HookUpLong: return "hook up long";
     }
     return "?";
 }

@@ -650,11 +650,15 @@ void startSweep() {
 
 bool sweeping() { return g_sweeping; }
 
-void setCompact(bool compact) {
+void setCompact(bool compact, bool animate) {
     int32_t from = static_cast<int32_t>(lroundf(g_layoutK * 1000.0f));
     int32_t to = compact ? 1000 : 0;
     lv_anim_del(&g_layoutK, nullptr);
     if (from == to) return;
+    if (!animate) {
+        morphExec(nullptr, to);
+        return;
+    }
 
     lv_anim_t a;
     lv_anim_init(&a);

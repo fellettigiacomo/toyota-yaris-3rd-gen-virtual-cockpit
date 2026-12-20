@@ -28,6 +28,7 @@
 #include "steering_buttons.h"
 #include "ambient_link.h"
 #include "maintenance.h"
+#include "profiles.h"
 
 #include <Arduino.h>
 
@@ -405,7 +406,7 @@ void sceneGMeter() {
     dump("04_gmeter");
 }
 
-// --- 11-16 maintenance ---------------------------------------------------------
+// --- 11-17 maintenance ---------------------------------------------------------
 // Opened the way the driver does, holding the lower phone button at a
 // standstill; each state is then set on the stand-in (../maintenance_sim.cpp),
 // whose screen is the real one.
@@ -436,7 +437,7 @@ void sceneMaintenance() {
     using Maintenance::Note;
     using Maintenance::Phase;
     using SteeringButtons::Event;
-    std::printf("11-16 maintenance\n");
+    std::printf("11-17 maintenance\n");
     g_carOn = true;
     g_state.speed_kph = 0.0f;
     gotoScreen(0);
@@ -473,7 +474,48 @@ void sceneMaintenance() {
     setText(s.address, sizeof(s.address), "172.20.10.3");
     maintFrame(s, "16_maint_check_failed");
 
+    // A build whose LED scenes WLED does not have yet: sent first thing.
+    s = maintStatus(Phase::SyncingLeds);
+    maintFrame(s, "17_maint_syncing_leds");
+
     press(Event::HookDownLong, 300); // closed again
+}
+
+// --- 18-22 profiles: the welcome ------------------------------------------------
+// Three profiles exist (main() makes them, as the page would) before the UI
+// is built, so the boot goes the way it does in the car: the first profile
+// put in place behind the splash, greeted as the splash goes. Then the upper
+// phone button is held, as the driver does, to go through the others; last,
+// with every profile deleted, it says there are none. Stepped on LVGL's
+// clock, which the welcome's timeline runs on.
+void advance(uint32_t ms) {
+    for (uint32_t t = 0; t < ms; t += 16) step(16);
+}
+
+void sceneWelcome() {
+    using SteeringButtons::Event;
+    std::printf("18-22 welcome\n");
+    while (BootUi::active()) step(16);
+    advance(1100); // all in
+    memReport("welcome");
+    dump("18_welcome_boot");
+    advance(1700); // the words gone, the blur clearing onto the live cockpit
+    dump("19_welcome_reveal");
+    advance(1400);
+
+    SteeringButtons::simPush(Event::HookUpLong);
+    advance(1100);
+    dump("20_welcome_switch");
+    SteeringButtons::simPush(Event::HookUpLong);
+    advance(1100);
+    dump("21_welcome_long_name");
+    advance(2500);
+
+    while (Profiles::list().count > 0) Profiles::remove(0);
+    SteeringButtons::simPush(Event::HookUpLong);
+    advance(1100);
+    dump("22_no_profiles");
+    advance(2500);
 }
 
 } // namespace
@@ -491,7 +533,25 @@ int main(int argc, char **argv) {
     g_dispDrv.draw_buf = &g_drawBuf;
     lv_disp_drv_register(&g_dispDrv);
 
+    // `screenshot <dir> welcome`: the profile frames, from a boot with three
+    // profiles made. Every other run boots with none, as a new board does.
+    bool welcome = argc > 2 && std::string(argv[2]) == "welcome";
+    Profiles::begin();
+    if (welcome) {
+        Profiles::save(-1, "Giacomo", 0, "riviera");
+        Profiles::save(-1, "Niccol\xC3\xB2", 1, "velvet");
+        Profiles::save(-1, "Wilhelmina Moser", 3, "northern");
+        g_state = VehicleState{}; // parked, car on: the profile button works at a standstill only
+        g_state.gear = Gear::P;
+        g_state.battery_soc_pct = 68.0f;
+    }
+
     AppUi::build();
+
+    if (welcome) {
+        sceneWelcome();
+        return 0;
+    }
 
     // `screenshot <dir> maintenance`: only the maintenance frames, quickly.
     if (argc > 2 && std::string(argv[2]) == "maintenance") {

@@ -175,6 +175,14 @@ bool noteLook(const Maintenance::Status &s, NoteLook &look) {
         look.color = kAmber;
         snprintf(look.text, sizeof(look.text), "SAVED NETWORK NOT FOUND");
         return true;
+    case Note::LedsSynced:
+        look.color = Colors::kChgGreen;
+        snprintf(look.text, sizeof(look.text), "LED SCENES SENT TO WLED");
+        return true;
+    case Note::LedSyncFailed:
+        look.color = kAmber;
+        snprintf(look.text, sizeof(look.text), "LED SCENES NOT SENT \xC2\xB7 SEE THE PAGE");
+        return true;
     }
     return false;
 }
@@ -245,6 +253,10 @@ void layoutWorking(const Maintenance::Status &s) {
         big = "RESTARTING";
         snprintf(line, sizeof(line), "Into the new build \xC2\xB7 back in a few seconds");
         progress = true;
+        break;
+    case Phase::SyncingLeds:
+        big = "SYNCING LEDS";
+        snprintf(line, sizeof(line), "Sending the scenes to WLED");
         break;
     case Phase::Online:
     case Phase::Hotspot: break; // not this layout

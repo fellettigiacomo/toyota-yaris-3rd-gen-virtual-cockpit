@@ -32,9 +32,8 @@ namespace SteeringButtons {
 // a short one on release, and only if the long one did not fire. So a short
 // MODE arrives ~100-150 ms after the finger lifts rather than when it lands:
 // that is the price of telling it apart from a long one before acting.
-// The lower phone button has a long press too (maintenance mode); the upper
-// one has none, but its short press follows the same rule, so one can be
-// added without changing how the short one behaves.
+// The phone buttons have a long press too, held clearly longer than MODE's:
+// the upper one switches profile, the lower one opens maintenance mode.
 enum class Event : uint8_t {
     None,
     ModeShort,
@@ -42,6 +41,7 @@ enum class Event : uint8_t {
     HookUpShort,   // upper phone button (Off Hook)
     HookDownShort, // lower phone button (On Hook)
     HookDownLong,  // lower phone button held: maintenance mode in and out
+    HookUpLong,    // upper phone button held: next profile
 };
 
 // Claims the pin for the ADC, re-enables its internal pull-up (ADC setup
