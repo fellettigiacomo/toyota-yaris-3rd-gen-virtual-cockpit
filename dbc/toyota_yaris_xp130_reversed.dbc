@@ -209,9 +209,9 @@ BO_ 1561 RANGE_0x619: 8 XXX
 CM_ BO_ 1561 "0x619, 0.1 Hz. HYPOTHESIS, three captures. byte[5:6] reads 290->287 km over session_0044, 263->262 over session_0047 and 185 in the mode-button capture; against the odometer that is 24 km of range for 21 km driven and 77 for 73.";
 
 BO_ 1190 FUEL_LEVEL_0x4A6: 8 XXX
- SG_ FUEL_LEVEL : 39|8@0+ (0.5,0) [0|127] "l" XXX
+ SG_ FUEL_LEVEL : 39|8@0+ (1.5625,0) [0|100] "%" XXX
 
-CM_ BO_ 1190 "0x4A6, 1.3 Hz. HYPOTHESIS, three points. byte[4] is constant within each capture and falls across them (36, 34, 26), one step per ~9.5 km. 0.5 l/bit is a guess that gives 5 l/100km between captures and agrees with RANGE_TO_EMPTY.";
+CM_ BO_ 1190 "0x4A6, 1.3 Hz. byte[4] is constant within each capture and falls across them (36, 34, 26), one step per ~9.5 km. It reads 64 with a tank just filled and read 50 with the car's gauge at 8 bars of 10, so 64 = full: 1.5625 %/bit, about 0.56 l/bit of the 36 l tank (or 0.5 l/bit with the sender topping out at 32 l). The earlier 0.5 l/bit guess showed a full tank as 89%.";
 
 BO_ 1178 MG1_SPEED: 8 XXX
  SG_ MG1_RPM : 7|16@0- (0.625,0) [-20480|20480] "rpm" XXX

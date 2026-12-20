@@ -94,7 +94,7 @@ display.
   across them, 36 → 34 → 26, i.e. one step per ~9.5 km. At 0.5 l/bit that is
   18 → 17 → 13 l and 5 l/100 km between captures, which also matches the
   range above (102 km of range lost for 5 l). The scale is a guess from
-  three points.
+  three points; a refuel corrected it (see below).
 - **Parking brake** — `0x620` byte7 bit4. In `session_0047` it is set at the
   start, clears 1 s before READY and sets again after the final stop. One
   log only.
@@ -178,6 +178,14 @@ engine start and the first metres of driving.
 - **`0x618` byte3 resets at READY** (30 → 0, then starts counting again),
   which fits a per-trip figure and not coolant.
 - SOC starts at 60% again and `0x4A7` byte2 at 108 again, as before.
+
+## A refuel (December 2026)
+
+- **A full tank reads 64 on `0x4A6` byte4**, which the 0.5 l/bit guess above
+  showed as 89% (32 l of 36). With 64 as full, the November reading of 50 is
+  78%, closer to the 8 bars of 10 the car showed than 69% was. The firmware
+  and the DBC now take 64 as full. Whether that is 0.56 l per step or the
+  sender's float topping out at 32 l, the percentage comes out the same.
 
 ## Still open
 

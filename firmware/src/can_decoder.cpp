@@ -17,13 +17,14 @@ constexpr float kHvPackCapacityAh = 6.5f;
 constexpr float kHvCurrentAmpsPerBit = 2.0f;
 constexpr float kHvSocPctPerBit = 2.0f;
 
-// Fuel signals (see re/docs/capture_survey.md -- scales derived, not yet
-// checked against the car's own display or a refuel).
+// Fuel signals (see re/docs/capture_survey.md -- scales derived; the fuel
+// level's full mark comes from a refuel).
 constexpr float kFuelFlowMm3sPerBit = 0.975f;
 constexpr float kConsumptionL100PerBit = 0.1f;
 constexpr uint16_t kConsumptionInvalidRaw = 0xFF00; // the car sends 0xFFFD at standstill
-constexpr float kFuelLitresPerBit = 0.5f;
-constexpr float kFuelTankLitres = 36.0f;
+// 0x4A6 byte4 reads 64 with a tank just filled, and 50 read with the car's
+// gauge at 8 bars of 10 (78%): 64 steps from empty to full.
+constexpr float kFuelFullRaw = 64.0f;
 
 // 0x247 HSI_ZONE (byte[0]) values -- the sign source for HSI_VALUE, see the
 // 0x247 case below.
@@ -191,7 +192,7 @@ void decodeIntoState(VehicleState &state, uint32_t id, const uint8_t *d, uint8_t
 
         case 0x4A6: // FUEL_LEVEL
             if (dlc >= 5) {
-                float pct = d[4] * kFuelLitresPerBit * 100.0f / kFuelTankLitres;
+                float pct = d[4] * 100.0f / kFuelFullRaw;
                 state.fuel_level_pct = pct > 100.0f ? 100.0f : pct;
             }
             break;

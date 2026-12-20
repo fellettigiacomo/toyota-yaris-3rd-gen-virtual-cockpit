@@ -39,7 +39,7 @@ struct VehicleState {
     float fuel_flow_mm3s = 0.0f;      // 0x3D3 FUEL_FLOW, mm3/s, 0 with the engine off
     float inst_consumption_l100 = -1.0f; // 0x610 INSTANT_CONSUMPTION; negative = none (standstill)
     float range_km = -1.0f;           // 0x619 RANGE_TO_EMPTY
-    float fuel_level_pct = -1.0f;     // 0x4A6 FUEL_LEVEL as a share of the 36 l tank
+    float fuel_level_pct = -1.0f;     // 0x4A6 FUEL_LEVEL, 100 = full
     // 0x3B6 ENERGY_MONITOR: the car's own energy-flow flags (1 Hz). Only
     // meaningful while energy_flags_seen is set and energy_flags_ms is recent;
     // energy_flow_ui.cpp falls back to inferring the flows otherwise.
