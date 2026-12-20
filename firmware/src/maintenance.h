@@ -23,11 +23,12 @@
 // where driver profiles are made and edited (profiles.h).
 //
 // The ambient LEDs: WLED's presets.json and remote.json are built into the
-// firmware (ambient/scenes.json, scripts/gen_ambient.py). When this build's
-// differ from the last ones sent, a session starts by sending them: the
-// station joins WLED's access point (YARIS) for a few seconds and uploads
-// both through WLED's /upload, as its file editor does; WLED takes them
-// without a restart. Tried once per boot by itself, again from the page.
+// firmware (ambient/scenes.json, scripts/gen_ambient.py). Back from an update
+// whose files differ from the last ones sent, the session starts by sending
+// them: the station joins WLED's access point (YARIS unless renamed on the
+// page) for a few seconds and uploads both through WLED's /upload, as its
+// file editor does; WLED takes them without a restart. Otherwise they are
+// only sent from the page.
 //
 // Rollback: a new build only counts as good once it has booted and brought
 // the network up (step 2 or 3 reached), or -- if maintenance could not
@@ -81,6 +82,10 @@ void begin();
 // This build: "#57 a1b2c3d" for a GitHub Actions build, "a1b2c3d-dev" for one
 // built anywhere else.
 const char *buildName();
+
+// WLED's access point's name, as saved on the page (AMBIENT_WLED_SSID until
+// then). Read once at boot, for the LED link; the page hands it a new one.
+const char *wledSsid();
 
 // An update (or an upload) just rebooted the board: maintenance should open
 // again as soon as the boot splash is over, to finish the job.

@@ -49,6 +49,7 @@ void simSet(const Status &s) {
 
 void begin() {}
 const char *buildName() { return "#57 a1b2c3d"; }
+const char *wledSsid() { return "YARIS"; }
 bool reopenAfterBoot() { return false; }
 
 void start() {

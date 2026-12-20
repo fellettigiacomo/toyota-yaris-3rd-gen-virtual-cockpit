@@ -15,6 +15,7 @@ Status g_status = Status::Ok;
 void simSetLinkStatus(Status s) { g_status = s; }
 
 void begin(const char *wledSsid, int, unsigned) { std::printf("[ambient sim] link to \"%s\" (stub)\n", wledSsid); }
+void setSsid(const char *wledSsid) { std::printf("[ambient sim] WLED is now \"%s\"\n", wledSsid); }
 void sendScene(uint8_t code) { std::printf("[ambient sim] scene code %u\n", code); }
 void sendBrightness(uint8_t code) { std::printf("[ambient sim] brightness code %u\n", code); }
 

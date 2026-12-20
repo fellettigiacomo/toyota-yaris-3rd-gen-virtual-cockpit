@@ -110,8 +110,8 @@ no router, nothing to join. The cockpit poses as a WiZmote, the small remote
 WLED already understands, and each command is one "button" code. WLED looks
 the code up in its `remote.json` and applies the matching preset: code 30 is
 the first scene, 31 the second, and so on, plus day/night brightness and the
-farewell. The cockpit finds WLED by scanning for its access point (`YARIS`),
-which gives the channel and the address to send to, then checks every few
+farewell. The cockpit finds WLED by scanning for its access point (`YARIS`,
+or the name set on the maintenance page), which gives the channel and the address to send to, then checks every few
 seconds that it is still answering; that is the dot top right on the LED
 screen.
 
@@ -128,21 +128,23 @@ themselves, the welcome and farewell playlists and the code map, are all in
 [`firmware/ambient/scenes.json`](firmware/ambient/scenes.json);
 `python3 firmware/scripts/gen_ambient.py` turns it into the firmware's scene
 table and WLED's `presets.json` and `remote.json`, which are built into the
-firmware. When WLED does not have this build's, maintenance mode sends them
-first thing: it joins WLED's access point for a few seconds and uploads both,
-as WLED's own file editor would. Change a scene, push, update over the air:
-WLED follows without being touched.
+firmware. When an update brings other ones, the cockpit sends them as it comes
+back up into maintenance mode: it joins WLED's access point for a few seconds
+and uploads both, as WLED's own file editor would. Change a scene, push,
+update over the air: WLED follows without being touched. Any other time (a
+build flashed by cable, a new WLED), the settings page's *Send scenes to
+WLED* does the same.
 
 **Setting it up.**
 
 1. Flash WLED on the controller.
 2. In WLED: enable ESP-NOW, add the MAC the cockpit prints at boot
-   (`[ambient] this board: ...`) to *Linked MACs*, keep the `YARIS` access
-   point always on, set preset 20 (the welcome) as *Apply preset at boot*, and
+   (`[ambient] this board: ...`) to *Linked MACs*, keep its access point
+   always on, set preset 20 (the welcome) as *Apply preset at boot*, and
    leave the settings PIN off (WLED would refuse the upload).
-3. Open maintenance mode once: it sends the presets. If WLED's access point
-   has a password other than WLED's default (`wled1234`), enter it on the
-   page first, under *Ambient LEDs*.
+3. Open maintenance mode and press *Send scenes to WLED* on the page, under
+   *Ambient LEDs*. If WLED's access point is not called `YARIS`, or its
+   password is not WLED's default (`wled1234`), enter them there first.
 
 Step-by-step WLED settings and the full code table are in
 [`firmware/ambient/README.md`](firmware/ambient/README.md).
@@ -157,17 +159,17 @@ Step-by-step WLED settings and the full code table are in
 Hold the lower phone button (On Hook) for a second and a half with the car
 standing still. The cockpit then:
 
-1. **Sends the LED scenes to WLED**, if WLED does not have this build's yet
-   (see [Ambient lighting](#ambient-lighting)): a few seconds.
-2. **Joins the saved network**, normally the phone's hotspot.
-3. **If it gets there, checks GitHub** for the latest build of `main` (the
+1. **Joins the saved network**, normally the phone's hotspot.
+2. **If it gets there, checks GitHub** for the latest build of `main` (the
    rolling [`firmware-latest`](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/releases/tag/firmware-latest)
    release, which the build workflow refreshes on every push). A different
    build is downloaded and installed, and the board restarts into it, straight
-   back into maintenance mode.
-4. **Shows a QR code** with the address of its settings page: scan it with
+   back into maintenance mode. If the new build brings other LED scenes, it
+   sends them to WLED first (see [Ambient lighting](#ambient-lighting)): a few
+   seconds.
+3. **Shows a QR code** with the address of its settings page: scan it with
    the phone's camera.
-5. **If the saved network is not there** (or none is saved yet), it opens a
+4. **If the saved network is not there** (or none is saved yet), it opens a
    network of its own, `YARIS-COCKPIT`. The QR code then joins it, and the
    page opens by itself at `http://192.168.4.1`. The password is made up at
    first boot and shown on the screen.
@@ -183,8 +185,8 @@ and ten idle minutes close it too.
 makes and edits the [profiles](#profiles) (a profile made or changed there
 comes on, with its welcome, when maintenance closes), saves the network to
 join (with a list of the ones nearby), changes the cockpit network's
-password, checks for updates again, sends the LED scenes to WLED again, and
-installs a `firmware.bin` picked on the phone: download it from the release
+password, checks for updates again, sends the LED scenes to WLED (and sets
+the name and password of WLED's network), and installs a `firmware.bin` picked on the phone: download it from the release
 beforehand, for when there is no internet. Not `merged-flash.bin`: that one
 is for the cable, and the cockpit refuses it.
 

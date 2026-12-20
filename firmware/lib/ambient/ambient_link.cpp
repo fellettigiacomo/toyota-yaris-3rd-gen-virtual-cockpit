@@ -55,7 +55,9 @@ std::atomic<bool> g_pauseReq{false};
 std::atomic<bool> g_parked{false};
 std::atomic<bool> g_keepChannel{false};
 
-const char *g_ssid = "";
+// WLED's AP name: set from the maintenance task, read by the link task.
+char g_ssid[33] = {};
+portMUX_TYPE g_ssidLock = portMUX_INITIALIZER_UNLOCKED;
 uint32_t g_seq = 0;
 TaskHandle_t g_task = nullptr;
 
@@ -81,10 +83,14 @@ bool findWled() {
     // up), WLED only counts on that channel: moving would take the AP along.
     bool keep = g_keepChannel;
     uint8_t held = keep ? radioChannel() : 0;
+    char ssid[sizeof(g_ssid)];
+    taskENTER_CRITICAL(&g_ssidLock);
+    memcpy(ssid, g_ssid, sizeof(ssid));
+    taskEXIT_CRITICAL(&g_ssidLock);
     int n = WiFi.scanNetworks(false, true, false, kScanMsPerChannel);
     bool found = false;
     for (int i = 0; i < n && !found; i++) {
-        if (WiFi.SSID(i) != g_ssid) continue;
+        if (WiFi.SSID(i) != ssid) continue;
         int ch = WiFi.channel(i);
         if (keep && ch != held) continue;
         const uint8_t *bssid = WiFi.BSSID(i);
@@ -226,8 +232,15 @@ void linkTask(void *) {
 
 } // namespace
 
+void setSsid(const char *wledSsid) {
+    taskENTER_CRITICAL(&g_ssidLock);
+    strncpy(g_ssid, wledSsid, sizeof(g_ssid) - 1);
+    g_ssid[sizeof(g_ssid) - 1] = '\0';
+    taskEXIT_CRITICAL(&g_ssidLock);
+}
+
 void begin(const char *wledSsid, int core, unsigned priority) {
-    g_ssid = wledSsid;
+    setSsid(wledSsid);
     g_seq = esp_random(); // WLED ignores a repeat of its last sequence: never restart at a fixed value
 
     WiFi.mode(WIFI_STA);

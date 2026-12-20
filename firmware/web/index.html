@@ -215,15 +215,17 @@
     <div class="row"><span class="muted">WLED</span><span class="value" id="wledNet">–</span></div>
     <div class="row"><span class="muted">Scenes in this build</span><span class="value" id="wledFiles">–</span></div>
     <div class="status muted" id="ledNote"><span class="dot"></span><span></span></div>
-    <p class="small muted" style="margin-top:10px">The cockpit gives WLED its presets and remote map by itself
-      whenever an update changes the scenes, joining WLED's network for a few seconds.</p>
+    <p class="small muted" style="margin-top:10px">After an update that changes the scenes, the cockpit gives
+      WLED its presets and remote map by itself, joining WLED's network for a few seconds. Any other time:</p>
     <button id="syncBtn">Send scenes to WLED</button>
     <div class="msg" id="ledMsg"></div>
+    <div class="field"><label class="label" for="wledSsid">WLED network name</label>
+      <input type="text" id="wledSsid" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="32"></div>
     <div class="field"><label class="label" for="wledPass">WLED network password</label>
       <div class="with-toggle"><input type="password" id="wledPass" minlength="8" maxlength="63" autocomplete="off">
         <button class="toggle" type="button" data-for="wledPass">Show</button></div></div>
-    <button class="secondary" id="wledPassBtn">Save password</button>
-    <div class="msg" id="wledPassMsg"></div>
+    <button class="secondary" id="wledNetBtn">Save</button>
+    <div class="msg" id="wledNetMsg"></div>
   </section>
 
   <section class="card">
@@ -266,9 +268,10 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-let st = null;          // last /api/status
-let busy = false;       // an upload is going out from this page
-let lost = 0;           // status polls missed in a row
+let st = null;              // last /api/status
+let busy = false;           // an upload is going out from this page
+let lost = 0;               // status polls missed in a row
+let wledSsidEdited = false; // WLED's name follows the status until typed in
 
 const NOTES = {
   up_to_date:        ['green', 'Up to date'],
@@ -358,6 +361,7 @@ function render(s) {
   status('ledNote', lc, L.state === 'failed' && L.error ? L.error : lt);
   $('syncBtn').disabled = L.state === 'syncing' || L.channel <= 0;
   $('syncBtn').textContent = L.state === 'syncing' ? 'Sending…' : 'Send scenes to WLED';
+  if (!wledSsidEdited) $('wledSsid').value = L.ssid;
   if (!$('wledPass').value && document.activeElement !== $('wledPass')) $('wledPass').placeholder = L.password;
 
   if (s.phase === 'downloading') {
@@ -548,14 +552,19 @@ $('syncBtn').onclick = async () => {
   } catch (e) { msg('ledMsg', e.message); }
 };
 
-$('wledPassBtn').onclick = async () => {
+$('wledSsid').oninput = () => { wledSsidEdited = true; };
+
+$('wledNetBtn').onclick = async () => {
+  const ssid = $('wledSsid').value.trim();
   const password = $('wledPass').value;
-  if (password.length < 8) return msg('wledPassMsg', 'At least 8 characters, as in WLED (WiFi Setup, AP password).');
+  if (!ssid) return msg('wledNetMsg', 'The name of WLED\'s access point, as in WLED (WiFi Setup, AP SSID).');
+  if (password && password.length < 8) return msg('wledNetMsg', 'At least 8 characters, as in WLED (WiFi Setup, AP password).');
   try {
-    await api('/api/leds/password', { password });
+    await api('/api/leds/network', { ssid, password });
     $('wledPass').value = '';
-    msg('wledPassMsg', 'Saved. Used the next time the scenes are sent.', true);
-  } catch (e) { msg('wledPassMsg', e.message); }
+    wledSsidEdited = false;
+    msg('wledNetMsg', 'Saved. The cockpit looks for "' + ssid + '" from now on.', true);
+  } catch (e) { msg('wledNetMsg', e.message); }
 };
 
 $('checkBtn').onclick = async () => {

@@ -29,9 +29,9 @@ constexpr int kH = 172;
 constexpr int kDown = 4;
 constexpr int kSW = kW / kDown; // 160
 constexpr int kSH = kH / kDown; // 43
-constexpr int kBlurRadius = 2;  // in shrunk pixels: 8 on screen, two passes
-constexpr int kBlurPasses = 2;
-constexpr int kDim = 128;       // /256: what is left of the screen's brightness
+constexpr int kBlurRadius = 5;  // in shrunk pixels: 20 on screen, three passes (sigma ~22 px)
+constexpr int kBlurPasses = 3;
+constexpr int kDim = 112;       // /256: what is left of the screen's brightness
 
 // The halo: the glow's blue, an ellipse around the words.
 const float kHalo[3] = {0x1f, 0xb0, 0xff};

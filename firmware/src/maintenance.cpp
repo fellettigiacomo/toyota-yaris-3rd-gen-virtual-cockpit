@@ -46,7 +46,8 @@ namespace {
 //                the new build did not start and the bootloader rolled back
 //   ota_try      the GitHub build being installed (its commit)
 //   bad_sha      a GitHub build that rolled back: never installed by itself again
-//   wled_pass    WLED's access point's password (MAINT_WLED_DEFAULT_PASS until set)
+//   wled_ssid    WLED's access point's name (AMBIENT_WLED_SSID until set)
+//   wled_pass    ... and its password (MAINT_WLED_DEFAULT_PASS until set)
 //   wled_hash    the scenes WLED was last given (AmbientWledFiles::kHash)
 constexpr const char *kNs = "maint";
 
@@ -54,6 +55,7 @@ char g_ssid[33] = {};
 char g_pass[65] = {};
 char g_apPass[65] = {};
 char g_badSha[16] = {};
+char g_wledSsid[33] = {};
 char g_wledPass[65] = {};
 char g_wledHash[16] = {};
 
@@ -68,6 +70,9 @@ void loadSettings() {
     p.getString("pass", g_pass, sizeof(g_pass));
     p.getString("ap_pass", g_apPass, sizeof(g_apPass));
     p.getString("bad_sha", g_badSha, sizeof(g_badSha));
+    if (!p.getString("wled_ssid", g_wledSsid, sizeof(g_wledSsid))) {
+        strncpy(g_wledSsid, AMBIENT_WLED_SSID, sizeof(g_wledSsid) - 1);
+    }
     if (!p.getString("wled_pass", g_wledPass, sizeof(g_wledPass))) {
         strncpy(g_wledPass, MAINT_WLED_DEFAULT_PASS, sizeof(g_wledPass) - 1);
     }
@@ -130,7 +135,6 @@ void touch() { g_lastActivityMs = millis(); }
 enum class LedState : uint8_t { Pending, Syncing, Synced, Failed };
 LedState g_ledState = LedState::Pending;
 char g_ledError[128] = {};
-bool g_ledTried = false; // sent (or tried) by itself this boot
 
 bool ledsInSync() { return strcmp(g_wledHash, AmbientWledFiles::kHash) == 0; }
 
@@ -259,7 +263,7 @@ void handleStatus() {
                                                         : "pending";
     j += ",\"leds\":{\"state\":" + jsonString(led);
     j += ",\"error\":" + jsonString(synced ? "" : g_ledError);
-    j += ",\"ssid\":" + jsonString(AMBIENT_WLED_SSID);
+    j += ",\"ssid\":" + jsonString(g_wledSsid);
     j += ",\"password\":" + jsonString(g_wledPass);
     j += ",\"channel\":" + String(AmbientLink::channel());
     j += ",\"files\":" + jsonString(AmbientWledFiles::kHash) + "}";
@@ -337,15 +341,28 @@ void handleCheck() {
     sendOk();
 }
 
-void handleWledPassword() {
+// WLED's network: its name, and its password unless left empty (kept).
+void handleWledNetwork() {
     touch();
+    String ssid = g_server.arg("ssid");
     String pass = g_server.arg("password");
-    if (pass.length() < 8 || pass.length() > 63) return sendError(400, "A WLED network password is 8 to 63 characters.");
-    copy(g_wledPass, sizeof(g_wledPass), pass.c_str());
+    ssid.trim();
+    if (ssid.isEmpty() || ssid.length() > 32) return sendError(400, "WLED's network name must be 1 to 32 characters.");
+    if (!pass.isEmpty() && (pass.length() < 8 || pass.length() > 63))
+        return sendError(400, "A WLED network password is 8 to 63 characters.");
     Preferences p;
     p.begin(kNs, false);
-    p.putString("wled_pass", g_wledPass);
+    if (ssid != g_wledSsid) {
+        copy(g_wledSsid, sizeof(g_wledSsid), ssid.c_str());
+        p.putString("wled_ssid", g_wledSsid);
+        AmbientLink::setSsid(g_wledSsid);
+    }
+    if (!pass.isEmpty()) {
+        copy(g_wledPass, sizeof(g_wledPass), pass.c_str());
+        p.putString("wled_pass", g_wledPass);
+    }
     p.end();
+    Serial.printf("[maint] WLED's network: \"%s\"\n", g_wledSsid);
     sendOk();
 }
 
@@ -504,7 +521,7 @@ void setupRoutes() {
     g_server.on("/api/check", HTTP_POST, handleCheck);
     g_server.on("/api/exit", HTTP_POST, handleExit);
     g_server.on("/api/update", HTTP_POST, handleUploadDone, handleUpload);
-    g_server.on("/api/leds/password", HTTP_POST, handleWledPassword);
+    g_server.on("/api/leds/network", HTTP_POST, handleWledNetwork);
     g_server.on("/api/leds/sync", HTTP_POST, handleSyncLeds);
     g_server.on("/api/profiles", HTTP_GET, handleProfiles);
     g_server.on("/api/profile", HTTP_POST, handleProfileSave);
@@ -716,7 +733,6 @@ const char *sendToWled(const char *host, const char *name, const char *data) {
 // Joins WLED's access point on the station side (with the cockpit's own one
 // up, on the same channel: it was opened there), sends both files, leaves.
 void syncLeds() {
-    g_ledTried = true;
     g_ledState = LedState::Syncing;
     g_ledError[0] = '\0';
     setPhase(Phase::SyncingLeds);
@@ -729,12 +745,12 @@ void syncLeds() {
         WiFi.persistent(false);
         WiFi.setAutoReconnect(false);
         if (!g_hotspot) WiFi.mode(WIFI_STA);
-        WiFi.begin(AMBIENT_WLED_SSID, g_wledPass[0] ? g_wledPass : nullptr, ch);
+        WiFi.begin(g_wledSsid, g_wledPass[0] ? g_wledPass : nullptr, ch);
         uint32_t start = millis();
         while (WiFi.status() != WL_CONNECTED && !err) {
             if (stopping()) err = "Maintenance closed first.";
             else if (millis() - start >= MAINT_WLED_JOIN_TIMEOUT_MS)
-                err = "Could not join WLED's network: check its password below.";
+                err = "Could not join WLED's network: check its name and password below.";
             serve();
             vTaskDelay(pdMS_TO_TICKS(50));
         }
@@ -829,9 +845,9 @@ bool session() {
         s = Status{};
         s.phase = Phase::Connecting; // with no network named: just starting up
     });
-    // WLED is missing this build's scenes: first that, while the radio is
-    // free. Once per boot by itself; a failure waits for the page.
-    if (!ledsInSync() && !g_ledTried && AmbientLink::channel() > 0) syncLeds();
+    // Back from an update that brought other scenes: first those, while the
+    // radio is free. Otherwise (and after a failure) only from the page.
+    if (g_firstSession && g_reopen && !ledsInSync() && AmbientLink::channel() > 0) syncLeds();
     if (stopping()) return false;
     bool joined = g_ssid[0] && join();
     if (stopping()) return false;
@@ -947,6 +963,8 @@ void begin() {
 }
 
 const char *buildName() { return g_buildName; }
+
+const char *wledSsid() { return g_wledSsid; }
 
 bool reopenAfterBoot() { return g_reopen; }
 

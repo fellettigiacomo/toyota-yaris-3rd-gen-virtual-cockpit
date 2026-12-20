@@ -9,7 +9,8 @@
 // board's MAC to WLED's "Linked MACs".
 //
 // Finding WLED: its access point (SSID kept in WLED's WiFi settings, "YARIS"
-// here) is scanned for; the scan gives both the channel and the AP's MAC,
+// unless renamed on the maintenance page) is scanned for; the scan gives both
+// the channel and the AP's MAC,
 // which is where packets go. That works in the car (WLED alone, AP only) and
 // at home (WLED also on the home WiFi, AP on the router's channel) alike.
 //
@@ -35,10 +36,14 @@ enum class Status : uint8_t {
 };
 
 // Puts WiFi in station mode (never connects), starts ESP-NOW and the link
-// task. `wledSsid` is WLED's AP name. `core` pins the task (-1: any core,
-// what a single-core chip wants); the cockpit pins it away from LVGL and
-// below its CAN task, see its app_config.h.
+// task. `wledSsid` is WLED's AP name (copied). `core` pins the task (-1: any
+// core, what a single-core chip wants); the cockpit pins it away from LVGL
+// and below its CAN task, see its app_config.h.
 void begin(const char *wledSsid, int core = -1, unsigned priority = 3);
+
+// A new name for WLED's AP (copied), used from the next scan on. WLED keeps
+// its MAC and channel when its AP is renamed, so a link that is up stays up.
+void setSsid(const char *wledSsid);
 
 void sendScene(uint8_t code);      // replaces a scene not sent yet
 void sendBrightness(uint8_t code); // replaces a brightness not sent yet

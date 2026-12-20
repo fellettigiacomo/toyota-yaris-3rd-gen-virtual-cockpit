@@ -12,6 +12,7 @@
 #include "steering_buttons.h"
 #include "ambient_control.h"
 #include "ambient_link.h"
+#include "maintenance.h"
 #include "profiles.h"
 
 #include <cstdint>
@@ -73,7 +74,7 @@ int main(int, char **) {
     GMeter::begin();
     CanDecoder::begin();
     AmbientControl::begin();
-    AmbientLink::begin("YARIS");
+    AmbientLink::begin(Maintenance::wledSsid());
     Profiles::begin(); // none: the desktop has no NVS, and none are made here
     AppUi::build();
 

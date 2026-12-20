@@ -45,7 +45,7 @@ it is to actually drive the distance.
 | `14_maint_online_up_to_date.png` | Same, nothing to update |
 | `15_maint_hotspot.png` | Saved network missing: the cockpit's own network, its join code |
 | `16_maint_check_failed.png` | On a network with no internet |
-| `17_maint_syncing_leds.png` | Sending this build's LED scenes to WLED, first thing |
+| `17_maint_syncing_leds.png` | Back from an update with other LED scenes: sending them to WLED |
 | `18_welcome_boot.png` | Boot with profiles: the splash gives way to the first one's welcome over the blurred cockpit |
 | `19_welcome_reveal.png` | The welcome going: the words gone, the blur clearing, the gauges sweeping |
 | `20_welcome_switch.png` | Upper phone button held: the second profile, on the energy-flow screen, Latin-1 name |

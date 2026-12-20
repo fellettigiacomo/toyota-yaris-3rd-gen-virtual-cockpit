@@ -11,8 +11,8 @@ is one "button" code that WLED looks up in its `/remote.json`.
   (the firmware's scene table), `wled/presets.json` and `wled/remote.json`
   (WLED's), and `../lib/ambient/ambient_wled_files.h` (those two, built into
   the firmware). Re-run after every change.
-- `../src/maintenance.cpp` — sends both files to WLED when it does not have
-  this build's (see below).
+- `../src/maintenance.cpp` — sends both files to WLED after an update that
+  changes them, or when asked on its page (see below).
 - `../lib/ambient/` — ESP-NOW link and scene/brightness logic.
 - `../src/ui/ambient_ui.cpp` — the LED screen; its design is in `design/`.
 
@@ -32,14 +32,17 @@ code missing from `remote.json` never falls through to one of them.
 ## Presets: sent by the cockpit
 
 WLED's `presets.json` and `remote.json` are generated from `scenes.json` and
-built into the firmware with a short hash of both. When maintenance mode
-opens and WLED was last given other files (or never), the cockpit first joins
-WLED's access point (`YARIS`) with WLED's AP password (`wled1234`, WLED's
-default, until another is saved on the maintenance page), uploads both
-through WLED's `/upload` as its file editor does, and leaves. WLED reads
-presets and the remote map from its files each time, so they apply at once,
-no restart. It is tried once per boot by itself; the page's *Send scenes to
-WLED* tries again, and says what went wrong.
+built into the firmware with a short hash of both. When an update (over the
+air, or a file from the page) restarts the board into a build whose files
+differ from the last ones WLED was given, maintenance mode, reopening, first
+joins WLED's access point, uploads both through WLED's `/upload` as its file
+editor does, and leaves. WLED reads presets and the remote map from its files
+each time, so they apply at once, no restart. Any other time it is the
+page's *Send scenes to WLED*, which also says what went wrong.
+
+WLED's access point is `YARIS` with WLED's default AP password (`wled1234`)
+until another name or password is saved on the page, under *Ambient LEDs*.
+The name is also what the ESP-NOW link scans for.
 
 So: a scene edited here, pushed and installed over the air reaches the LEDs
 too. Edits made in WLED's own interface are overwritten the next time the
@@ -60,13 +63,13 @@ never overrides the day/night level; `gen_ambient.py` refuses one that has it.
    current limiter (ABL) set below what the radio's USB port gives.
 3. **WiFi Setup → ESP-NOW Wireless**: enable ESP-NOW, add the cockpit's MAC
    to *Linked MACs*. The cockpit prints its MAC on boot; WLED also shows
-   the last sender under *Last device seen*. Keep the AP (SSID `YARIS`)
-   always on: the cockpit finds WLED by scanning for it, and sends it the
-   presets through it.
+   the last sender under *Last device seen*. Keep the AP always on (SSID
+   `YARIS`, or tell the maintenance page its name): the cockpit finds WLED by
+   scanning for it, and sends it the presets through it.
    In the car, leave the home network out of WiFi Setup: while WLED looks
    for it, it stops answering for a second or two at a time.
 4. **Security**: no settings PIN. With one, WLED refuses the cockpit's upload.
-5. **Presets**: open maintenance mode once, and the cockpit sends them (by
-   hand instead: upload `wled/presets.json` and `wled/remote.json` with WLED's
+5. **Presets**: open maintenance mode and press *Send scenes to WLED* on the
+   page (by hand instead: upload `wled/presets.json` and `wled/remote.json` with WLED's
    file editor, `http://<wled>/edit`). Do not back up `cfg.json` into the
    repository: it holds the WiFi password.

@@ -474,7 +474,7 @@ void sceneMaintenance() {
     setText(s.address, sizeof(s.address), "172.20.10.3");
     maintFrame(s, "16_maint_check_failed");
 
-    // A build whose LED scenes WLED does not have yet: sent first thing.
+    // Back from an update that brought other LED scenes: sent first thing.
     s = maintStatus(Phase::SyncingLeds);
     maintFrame(s, "17_maint_syncing_leds");
 
@@ -499,7 +499,7 @@ void sceneWelcome() {
     advance(1100); // all in
     memReport("welcome");
     dump("18_welcome_boot");
-    advance(1700); // the words gone, the blur clearing onto the live cockpit
+    advance(1800); // the words all but gone, the blur clearing onto the live cockpit
     dump("19_welcome_reveal");
     advance(1400);
 

@@ -68,7 +68,7 @@ async function shot(browser, name, status, extra, profs = profiles) {
   });
   await shot(browser, 'hotspot', {
     ...base, phase: 'hotspot', own: true, note: 'network_not_found', address: '192.168.4.1', rssi: 0,
-    leds: { ...base.leds, state: 'failed', error: "Could not join WLED's network: check its password below." },
+    leds: { ...base.leds, state: 'failed', error: "Could not join WLED's network: check its name and password below." },
   }, async (p) => { await p.click('#scanBtn'); await p.waitForTimeout(400); }, noProfiles);
   await shot(browser, 'downloading', { ...base, phase: 'downloading', note: '', progress: 48, newBuild: '#58 e4f5a6b' });
   await browser.close();
