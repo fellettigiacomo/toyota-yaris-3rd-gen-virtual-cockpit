@@ -3,11 +3,8 @@
 #include "fonts/fonts.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 #ifdef ESP_PLATFORM
 #include <esp_heap_caps.h>
@@ -45,8 +42,7 @@ constexpr float kHaloRxPad = 110.0f;
 // Timeline, ms from play().
 constexpr uint32_t kImgInMs = 420;
 constexpr uint32_t kHeadA = 140, kHeadB = 560;
-constexpr uint32_t kCapA = 300, kCapB = 720;
-constexpr uint32_t kDotsA = 380, kDotsB = 800;
+constexpr uint32_t kHintA = 300, kHintB = 720;
 constexpr uint32_t kOutA = 2700, kOutB = 3300; // the words go in the first half of it
 constexpr uint32_t kSkipMs = 220;
 constexpr lv_coord_t kRisePx = 6;
@@ -56,26 +52,17 @@ constexpr lv_coord_t kMaxLineW = kW - 2 * kMargin;
 constexpr lv_coord_t kHelloGap = 14;
 constexpr lv_opa_t kHelloOpa = 205;
 
-// Vertical centres: the headline (caps), the caption, the profile dots.
-// One line when "Welcome, <name>" fits, else "Welcome," above the name.
-constexpr lv_coord_t kHeadCy = 64, kCapCy = 110, kDotsCy = 142;         // with the dots
-constexpr lv_coord_t kHeadCyAlone = 72, kCapCyAlone = 118;              // one profile
-constexpr lv_coord_t kSplitHelloCy = 38, kSplitHeadCy = 80, kSplitCapCy = 122, kSplitDotsCy = 150;
+// Vertical centres. "Welcome, <name>" on one line when it fits, its capitals
+// centred on the screen; else "Welcome," smaller above the name, the two
+// centred together. "No profiles yet" has a hint line under it.
+constexpr lv_coord_t kHeadCy = kH / 2;
+constexpr lv_coord_t kSplitHelloCy = 62, kSplitHeadCy = 104;
+constexpr lv_coord_t kNoneHeadCy = 72, kNoneHintCy = 118;
 // Space Grotesk's capitals stand about 0.34 em above the centre of their
 // line's baseline-to-cap-top span: the headline is placed by its baseline.
 constexpr lv_coord_t kCapHalf = 15;
 
-constexpr lv_coord_t kCapLetterSpace = 2;
-constexpr lv_coord_t kSceneDot = 8;
-constexpr lv_coord_t kSceneDotGap = 8;
-constexpr lv_coord_t kCaptionGap = 22; // between the screen and the scene's dot
-
-// Profile position: the LED screen's position column, lying down.
-constexpr lv_coord_t kPosDot = 4;
-constexpr lv_coord_t kPosActive = 14;
-constexpr lv_coord_t kPosGap = 6;
-constexpr lv_opa_t kPosIdleOpa = 89;
-constexpr int kMaxDots = 3;
+constexpr lv_coord_t kHintLetterSpace = 2;
 
 enum class State : uint8_t { Hidden, Waiting, Playing };
 
@@ -83,10 +70,7 @@ lv_obj_t *g_root = nullptr;
 lv_obj_t *g_img = nullptr;
 lv_obj_t *g_hello = nullptr;
 lv_obj_t *g_name = nullptr;
-lv_obj_t *g_capScreen = nullptr;
-lv_obj_t *g_capDot = nullptr;
-lv_obj_t *g_capScene = nullptr;
-lv_obj_t *g_pos[kMaxDots] = {};
+lv_obj_t *g_hint = nullptr;
 lv_timer_t *g_timer = nullptr;
 
 State g_state = State::Hidden;
@@ -94,7 +78,6 @@ uint32_t g_startMs = 0;
 uint32_t g_outA = kOutA, g_outB = kOutB;
 bool g_fromSplash = false; // the splash's plain background under the picture until it is in
 bool g_hasImage = false;
-int g_dots = 0;
 
 // Working memory, in PSRAM with the picture: none of it is wanted in
 // internal RAM, which WiFi and TLS need.
@@ -272,13 +255,6 @@ lv_obj_t *makeLabel(const lv_font_t *font, lv_color_t color, lv_coord_t letterSp
     return l;
 }
 
-lv_obj_t *makeBox() {
-    lv_obj_t *o = lv_obj_create(g_root);
-    lv_obj_remove_style_all(o);
-    lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    return o;
-}
-
 // Puts a headline label's baseline where capitals centred on cy want it.
 void placeHeadline(lv_obj_t *l, lv_coord_t x, lv_coord_t cy) {
     const lv_font_t *font = lv_obj_get_style_text_font(l, 0);
@@ -289,56 +265,6 @@ void placeHeadline(lv_obj_t *l, lv_coord_t x, lv_coord_t cy) {
 void placeCentred(lv_obj_t *l, lv_coord_t x, lv_coord_t cy) {
     const lv_font_t *font = lv_obj_get_style_text_font(l, 0);
     lv_obj_set_pos(l, x, static_cast<lv_coord_t>(cy - font->line_height / 2));
-}
-
-void upper(char *dst, size_t n, const char *src) {
-    size_t i = 0;
-    for (; src[i] && i + 1 < n; i++) dst[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(src[i])));
-    dst[i] = '\0';
-}
-
-lv_color_t rgb(uint32_t c) { return lv_color_make((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff); }
-
-// Lays the caption out centred on cy: "<screen>   (dot) <scene>", the dot
-// in the scene's colour; or the screen label alone when scene is null.
-void layoutCaption(const char *screen, const char *scene, uint32_t sceneColor, lv_coord_t cy) {
-    lv_label_set_text(g_capScreen, screen);
-    lv_coord_t w1 = textWidth(screen, &spacegrotesk_16_maint, kCapLetterSpace);
-    if (!scene) {
-        lv_obj_add_flag(g_capDot, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(g_capScene, LV_OBJ_FLAG_HIDDEN);
-        placeCentred(g_capScreen, static_cast<lv_coord_t>((kW - w1) / 2), cy);
-        return;
-    }
-    lv_label_set_text(g_capScene, scene);
-    lv_coord_t w2 = textWidth(scene, &spacegrotesk_16_maint, kCapLetterSpace);
-    lv_coord_t total = static_cast<lv_coord_t>(w1 + kCaptionGap + kSceneDot + kSceneDotGap + w2);
-    lv_coord_t x = static_cast<lv_coord_t>((kW - total) / 2);
-    placeCentred(g_capScreen, x, cy);
-    x = static_cast<lv_coord_t>(x + w1 + kCaptionGap);
-    lv_obj_set_pos(g_capDot, x, static_cast<lv_coord_t>(cy - kSceneDot / 2));
-    lv_obj_set_style_bg_color(g_capDot, rgb(sceneColor), 0);
-    lv_obj_clear_flag(g_capDot, LV_OBJ_FLAG_HIDDEN);
-    placeCentred(g_capScene, static_cast<lv_coord_t>(x + kSceneDot + kSceneDotGap), cy);
-    lv_obj_clear_flag(g_capScene, LV_OBJ_FLAG_HIDDEN);
-}
-
-void layoutDots(int index, int count, lv_coord_t cy) {
-    g_dots = count > 1 ? std::min(count, kMaxDots) : 0;
-    lv_coord_t total = 0;
-    for (int i = 0; i < g_dots; i++) total = static_cast<lv_coord_t>(total + (i == index ? kPosActive : kPosDot) + (i ? kPosGap : 0));
-    lv_coord_t x = static_cast<lv_coord_t>((kW - total) / 2);
-    for (int i = 0; i < kMaxDots; i++) {
-        if (i >= g_dots) {
-            lv_obj_add_flag(g_pos[i], LV_OBJ_FLAG_HIDDEN);
-            continue;
-        }
-        lv_coord_t w = i == index ? kPosActive : kPosDot;
-        lv_obj_set_size(g_pos[i], w, kPosDot);
-        lv_obj_set_pos(g_pos[i], x, static_cast<lv_coord_t>(cy - kPosDot / 2));
-        lv_obj_set_style_bg_color(g_pos[i], i == index ? Colors::kAccentCyan : Colors::kText, 0);
-        x = static_cast<lv_coord_t>(x + w + kPosGap);
-    }
 }
 
 // --- timeline --------------------------------------------------------------------
@@ -383,8 +309,7 @@ void apply(uint32_t t) {
     float wordsOut = 1.0f - ease(t, g_outA, g_outA + (g_outB - g_outA) / 2);
     float img = ease(t, 0, kImgInMs) * out;
     float head = ease(t, kHeadA, kHeadB) * wordsOut;
-    float cap = ease(t, kCapA, kCapB) * wordsOut;
-    float dots = ease(t, kDotsA, kDotsB) * wordsOut;
+    float hint = ease(t, kHintA, kHintB) * wordsOut;
     bool fadingOut = t >= g_outA;
 
     if (g_hasImage) {
@@ -399,13 +324,7 @@ void apply(uint32_t t) {
     }
     setTextOpa(g_hello, head, kHelloOpa, !fadingOut);
     setTextOpa(g_name, head, LV_OPA_COVER, !fadingOut);
-    setTextOpa(g_capScreen, cap, LV_OPA_COVER, false);
-    setTextOpa(g_capScene, cap, LV_OPA_COVER, false);
-    lv_obj_set_style_bg_opa(g_capDot, opa(cap), 0);
-    for (int i = 0; i < g_dots; i++) {
-        bool active = lv_obj_get_width(g_pos[i]) == kPosActive;
-        lv_obj_set_style_bg_opa(g_pos[i], opa(dots, active ? LV_OPA_COVER : kPosIdleOpa), 0);
-    }
+    setTextOpa(g_hint, hint, LV_OPA_COVER, false);
 }
 
 void tick(lv_timer_t *) {
@@ -457,54 +376,31 @@ void build(lv_obj_t *parent) {
 
     g_hello = makeLabel(&spacegrotesk_44_welcome, Colors::kText);
     g_name = makeLabel(&spacegrotesk_44_name, Colors::kText);
-    g_capScreen = makeLabel(&spacegrotesk_16_maint, Colors::kMutedText, kCapLetterSpace);
-    g_capScene = makeLabel(&spacegrotesk_16_maint, Colors::kText, kCapLetterSpace);
-
-    g_capDot = makeBox();
-    lv_obj_set_size(g_capDot, kSceneDot, kSceneDot);
-    lv_obj_set_style_radius(g_capDot, LV_RADIUS_CIRCLE, 0);
-
-    for (lv_obj_t *&dot : g_pos) {
-        dot = makeBox();
-        lv_obj_set_style_radius(dot, kPosDot / 2, 0);
-    }
+    g_hint = makeLabel(&spacegrotesk_16_maint, Colors::kMutedText, kHintLetterSpace);
 }
 
-void showWelcome(const Content &c, bool waitForPlay) {
-    char screen[32], caption[48];
-    upper(screen, sizeof(screen), c.screen);
-    snprintf(caption, sizeof(caption), "%s", screen);
-
+void showWelcome(const char *name, bool waitForPlay) {
     lv_label_set_text(g_hello, "Welcome,");
-    lv_label_set_text(g_name, c.name);
+    lv_label_set_text(g_name, name);
     lv_obj_set_style_text_font(g_hello, &spacegrotesk_44_welcome, 0);
     lv_coord_t helloW = textWidth("Welcome,", &spacegrotesk_44_welcome);
-    lv_coord_t nameW = textWidth(c.name, &spacegrotesk_44_name);
+    lv_coord_t nameW = textWidth(name, &spacegrotesk_44_name);
     lv_coord_t lineW = static_cast<lv_coord_t>(helloW + kHelloGap + nameW);
-    bool dots = c.count > 1;
-    lv_coord_t headCy, capCy, dotsCy;
     if (lineW <= kMaxLineW) {
-        headCy = dots ? kHeadCy : kHeadCyAlone;
-        capCy = dots ? kCapCy : kCapCyAlone;
-        dotsCy = kDotsCy;
         lv_coord_t x = static_cast<lv_coord_t>((kW - lineW) / 2);
-        placeHeadline(g_hello, x, headCy);
-        placeHeadline(g_name, static_cast<lv_coord_t>(x + helloW + kHelloGap), headCy);
+        placeHeadline(g_hello, x, kHeadCy);
+        placeHeadline(g_name, static_cast<lv_coord_t>(x + helloW + kHelloGap), kHeadCy);
     } else {
         // A long name gets the line to itself, "Welcome," smaller above it.
-        headCy = kSplitHeadCy;
-        capCy = kSplitCapCy;
-        dotsCy = kSplitDotsCy;
         lv_obj_set_style_text_font(g_hello, &spacegrotesk_22_maint, 0);
         helloW = textWidth("Welcome,", &spacegrotesk_22_maint);
         placeCentred(g_hello, static_cast<lv_coord_t>((kW - helloW) / 2), kSplitHelloCy);
-        placeHeadline(g_name, static_cast<lv_coord_t>((kW - nameW) / 2), headCy);
+        placeHeadline(g_name, static_cast<lv_coord_t>((kW - nameW) / 2), kSplitHeadCy);
         lineW = nameW;
     }
     lv_obj_clear_flag(g_hello, LV_OBJ_FLAG_HIDDEN);
-    layoutCaption(caption, c.scene, c.sceneColor, capCy);
-    layoutDots(c.index, c.count, dotsCy);
-    prepare(headCy, lineW, waitForPlay);
+    lv_obj_add_flag(g_hint, LV_OBJ_FLAG_HIDDEN);
+    prepare(kHeadCy, lineW, waitForPlay); // the halo around the middle either way
 }
 
 void showNoProfiles() {
@@ -512,10 +408,13 @@ void showNoProfiles() {
     const char *head = "No profiles yet";
     lv_label_set_text(g_name, head);
     lv_coord_t w = textWidth(head, &spacegrotesk_44_name);
-    placeHeadline(g_name, static_cast<lv_coord_t>((kW - w) / 2), kHeadCyAlone);
-    layoutCaption("ADD ONE ON THE MAINTENANCE PAGE  \xC2\xB7  HOLD \xE2\x86\x93", nullptr, 0, kCapCyAlone);
-    layoutDots(0, 0, kDotsCy);
-    prepare(kHeadCyAlone, w, false);
+    placeHeadline(g_name, static_cast<lv_coord_t>((kW - w) / 2), kNoneHeadCy);
+    const char *hint = "ADD ONE ON THE MAINTENANCE PAGE  \xC2\xB7  HOLD \xE2\x86\x93";
+    lv_label_set_text(g_hint, hint);
+    lv_coord_t hw = textWidth(hint, &spacegrotesk_16_maint, kHintLetterSpace);
+    placeCentred(g_hint, static_cast<lv_coord_t>((kW - hw) / 2), kNoneHintCy);
+    lv_obj_clear_flag(g_hint, LV_OBJ_FLAG_HIDDEN);
+    prepare(kNoneHeadCy, w, false);
 }
 
 void play() {

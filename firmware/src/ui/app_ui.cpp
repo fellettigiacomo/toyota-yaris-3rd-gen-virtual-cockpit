@@ -20,7 +20,6 @@
 #include "accel_timer.h"
 #include "g_meter.h"
 #include "ambient_control.h"
-#include "ambient_scenes.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
@@ -214,16 +213,8 @@ void greet(Greeting g) {
     Profiles::List list = Profiles::list();
     const Profiles::Profile *p = list.current();
     if (!p) return;
-    int scene = Profiles::sceneIndex(p->scene);
-    WelcomeUi::Content c;
-    c.name = p->name;
-    c.screen = Profiles::kScreenNames[p->screen < Profiles::kScreenCount ? p->screen : 0];
-    c.scene = scene >= 0 ? AmbientScenes::kScenes[scene].name : nullptr;
-    c.sceneColor = scene >= 0 ? AmbientScenes::kScenes[scene].color1 : 0;
-    c.index = list.active;
-    c.count = list.count;
     // During the splash it waits, laid out, for the splash to go.
-    WelcomeUi::showWelcome(c, BootUi::active());
+    WelcomeUi::showWelcome(p->name, BootUi::active());
 }
 } // namespace
 
