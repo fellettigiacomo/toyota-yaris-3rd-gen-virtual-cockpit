@@ -10,8 +10,10 @@ car's own CAN bus, reverse-engineered from scratch.
 - `dbc/` — the decoded signals as a DBC file
 - `3d/` — Fusion 360 and 3MF files for the enclosure
 
-> **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`):
-> it cannot send anything to the car. Still, read the bring-up procedure in
+> **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`),
+> with one temporary exception: the [door lock test](re/docs/door_lock_test.md)
+> on the maintenance page, which sends a command when you press its button.
+> Still, read the bring-up procedure in
 > [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md) before
 > connecting to a running car.
 

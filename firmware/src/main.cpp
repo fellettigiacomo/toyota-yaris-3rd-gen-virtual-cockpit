@@ -43,7 +43,7 @@ void setup() {
     // WiFi takes a large share of internal RAM; the display's DMA chunk
     // buffer has to come from there too, so it is allocated first.
     if (!DisplayDriver::waitBuffersReady(5000)) Serial.println("[main] display buffers not ready after 5 s");
-    // ESP-NOW is a radio of its own: the CAN side stays listen-only.
+    // ESP-NOW is a radio of its own: nothing of it goes on the CAN bus.
     AmbientLink::begin(Maintenance::wledSsid(), CORE_AMBIENT, TASK_PRIO_AMBIENT); // as saved on the page
 
     Serial.println("[main] all tasks started");

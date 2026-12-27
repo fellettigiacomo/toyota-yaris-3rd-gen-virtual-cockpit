@@ -26,12 +26,12 @@ constexpr int TASK_PRIO_LVGL   = 10;
 constexpr int CORE_CAN_RX = 1;
 constexpr int CORE_LVGL   = 0;
 
-constexpr uint32_t STACK_SIZE_CAN_RX = 4096;
+constexpr uint32_t STACK_SIZE_CAN_RX = 6144; // the door lock test formats its log in this task
 constexpr uint32_t STACK_SIZE_LVGL   = 8192; // LVGL + canvas rasterization needs headroom
 
 // --- Queues / buffers ---
 constexpr int TWAI_DRIVER_RX_QUEUE_LEN = 100;
-constexpr int TWAI_DRIVER_TX_QUEUE_LEN = 0; // never transmit (listen-only)
+constexpr int TWAI_DRIVER_TX_QUEUE_LEN = 0; // listen-only (one exception: src/door_test.h)
 
 // --- LVGL timing ---
 constexpr uint32_t LVGL_TICK_PERIOD_MS = 5;   // lv_tick_inc() cadence (esp_timer periodic cb)

@@ -1,9 +1,11 @@
 #include "can_decoder.h"
 #include "board_pins.h"
 #include "app_config.h"
+#include "door_test.h"
 #include "usb_dump.h"
 
 #include <Arduino.h>
+#include <cstring>
 
 namespace {
 
@@ -263,30 +265,55 @@ volatile uint32_t g_busErrorCount = 0;
 volatile uint32_t g_busOffCount = 0;
 volatile uint32_t g_rxOverflowCount = 0;
 
-void twaiInit() {
+bool g_installed = false;
+
+// Listen-only, always, except while the door lock test (door_test.h) has a
+// request out: then the driver is put back in normal mode for a few seconds.
+bool twaiStart(twai_mode_t mode) {
+    if (g_installed) {
+        twai_stop(); // fails after a bus-off, when uninstalling is all it takes
+        twai_driver_uninstall();
+        g_installed = false;
+    }
+    const bool transmit = mode != TWAI_MODE_LISTEN_ONLY;
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
-        (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_LISTEN_ONLY);
+        (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, mode);
     g_config.rx_queue_len = TWAI_DRIVER_RX_QUEUE_LEN;
-    g_config.tx_queue_len = TWAI_DRIVER_TX_QUEUE_LEN;
+    g_config.tx_queue_len = transmit ? 1 : TWAI_DRIVER_TX_QUEUE_LEN;
     g_config.alerts_enabled = TWAI_ALERT_RX_DATA | TWAI_ALERT_RX_QUEUE_FULL |
                               TWAI_ALERT_RX_FIFO_OVERRUN | TWAI_ALERT_ERR_PASS |
                               TWAI_ALERT_BUS_ERROR | TWAI_ALERT_BUS_OFF;
+    if (transmit) g_config.alerts_enabled |= TWAI_ALERT_TX_SUCCESS;
 
     twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
     static_assert(CAN_BITRATE_BPS == 500000,
                   "t_config above is hardcoded for 500kbps -- update if CAN_BITRATE_BPS changes");
     twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
 
-    ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
-    ESP_ERROR_CHECK(twai_start());
-
-    Serial.println("[can_decoder] TWAI started: 500kbps, LISTEN_ONLY, accept-all filter");
+    if (twai_driver_install(&g_config, &t_config, &f_config) != ESP_OK) return false;
+    if (twai_start() != ESP_OK) {
+        twai_driver_uninstall();
+        return false;
+    }
+    g_installed = true;
+    return true;
 }
 
-void pollAlerts() {
+const DoorTest::Bus kDoorTestBus = {
+    [](bool on) { return twaiStart(on ? TWAI_MODE_NORMAL : TWAI_MODE_LISTEN_ONLY); },
+    [](uint32_t id, const uint8_t (&data)[8]) {
+        twai_message_t m = {};
+        m.identifier = id;
+        m.data_length_code = 8;
+        memcpy(m.data, data, 8);
+        return twai_transmit(&m, 0) == ESP_OK;
+    },
+};
+
+uint32_t pollAlerts() {
     uint32_t alerts = 0;
     if (twai_read_alerts(&alerts, 0) != ESP_OK) {
-        return;
+        return 0;
     }
     if (alerts & TWAI_ALERT_BUS_ERROR) g_busErrorCount++;
     if (alerts & (TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_RX_FIFO_OVERRUN)) {
@@ -304,25 +331,35 @@ void pollAlerts() {
         }
     }
     if (alerts & TWAI_ALERT_BUS_OFF) {
+        // Only possible while the door lock test transmits: it reinstalls the
+        // driver itself, which a recovery under way would prevent.
         g_busOffCount++;
-        Serial.println("[can_decoder] WARNING: TWAI bus-off detected, restarting driver");
-        twai_initiate_recovery();
+        Serial.println("[can_decoder] WARNING: TWAI bus-off detected");
     }
+    return alerts;
 }
 
 void canRxTask(void *) {
-    twaiInit();
+    if (twaiStart(TWAI_MODE_LISTEN_ONLY)) {
+        Serial.println("[can_decoder] TWAI started: 500kbps, LISTEN_ONLY, accept-all filter");
+    }
 
     uint64_t windowStartUs = esp_timer_get_time();
     uint32_t framesInWindow = 0;
 
     for (;;) {
+        if (!g_installed && !twaiStart(TWAI_MODE_LISTEN_ONLY)) {
+            Serial.println("[can_decoder] TWAI did not start, trying again");
+            vTaskDelay(pdMS_TO_TICKS(500));
+            continue;
+        }
         twai_message_t msg;
         esp_err_t err = twai_receive(&msg, pdMS_TO_TICKS(50));
         if (err == ESP_OK) {
             // Every frame, RTR included: the dump is the raw bus, not just
             // what this decoder understands.
             UsbDump::push(msg.identifier, msg.extd, msg.rtr, msg.data_length_code, msg.data);
+            DoorTest::onFrame(msg.identifier, msg.extd, msg.rtr, msg.data_length_code, msg.data);
         }
         if (err == ESP_OK && !msg.rtr) {
             taskENTER_CRITICAL(&g_stateMux);
@@ -331,7 +368,8 @@ void canRxTask(void *) {
             framesInWindow++;
         }
 
-        pollAlerts();
+        uint32_t alerts = pollAlerts();
+        DoorTest::tick(kDoorTestBus, alerts & TWAI_ALERT_TX_SUCCESS, alerts & TWAI_ALERT_BUS_OFF);
 
         uint64_t nowUs = esp_timer_get_time();
         uint64_t elapsedUs = nowUs - windowStartUs;

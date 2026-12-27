@@ -10,6 +10,9 @@
 // TWAI_TIMING_CONFIG_500KBITS(), accept-all filter) but, unlike obd-capture,
 // decodes straight into a VehicleState struct instead of retaining raw
 // frames -- there's no SD logging in this project.
+//
+// The one time it is not listen-only: while the door lock test on the
+// maintenance page has a request out (door_test.h, temporary).
 namespace CanDecoder {
 
 // Installs the TWAI driver and spawns canRxTask pinned to CORE_CAN_RX at
