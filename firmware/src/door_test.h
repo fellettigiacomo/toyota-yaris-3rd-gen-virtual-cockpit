@@ -18,9 +18,10 @@
 namespace DoorTest {
 
 enum class Command : uint8_t {
-    Probe, // a harmless read, on 0x770 (known to answer) and on 0x750
-    Lock,
-    Unlock,
+    Probe,   // harmless reads, on 0x770 (known to answer) and on 0x750
+    Lock,    // then one flash of the hazards, as the remote does
+    Unlock,  // then two
+    Hazards, // on for 3 s
 };
 
 enum class Activity : uint8_t {
@@ -44,7 +45,7 @@ struct Snapshot {
 // --- maintenance mode's side (its own task) ----------------------------------
 
 void open();  // maintenance opened: start listening
-void close(); // ... closed: drops whatever is armed or being sent
+void close(); // ... closed: drops whatever is armed or being sent (hazards off first)
 
 // Sends now (afterS = 0), or once the bus has been silent for afterS seconds.
 // nullptr if taken, else why not, for the page.

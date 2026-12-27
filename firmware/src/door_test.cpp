@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <new>
 
 #include <esp_heap_caps.h>
@@ -32,17 +33,24 @@ struct Request {
     uint8_t data[8];
 };
 
-// Input/output control of local ID 0x11; byte 5 picks the action. As reported
-// for the Prius Plug-in and Prius+; one other project has 0x80 and 0x40 the
-// other way round, which is what this test is here to settle.
+// Input/output control of local ID 0x11; byte 5 picks the action. Confirmed on
+// this car on 2026-12-27: 0x80 locks, 0x40 unlocks.
 constexpr Request kLock = {"lock (0x80)", 0x750, {kEcuBody, 0x05, kSidIoControl, 0x11, 0x00, 0x80, 0x00, 0x00}};
 constexpr Request kUnlock = {"unlock (0x40)", 0x750, {kEcuBody, 0x05, kSidIoControl, 0x11, 0x00, 0x40, 0x00, 0x00}};
+// Local ID 0x14, bit 0x40: the hazard lights on the previous Yaris (XP9). What
+// is not known is whether "on" makes them blink until "off", or just once.
+constexpr Request kHazardOn = {"hazards on", 0x750, {kEcuBody, 0x05, kSidIoControl, 0x14, 0x00, 0x40, 0x00, 0x00}};
+constexpr Request kHazardOff = {"hazards off", 0x750, {kEcuBody, 0x05, kSidIoControl, 0x14, 0x00, 0x00, 0x00, 0x00}};
 // A read, seen on 0x770 in that log and answered with "40 04 61 14 8a".
 constexpr Request kProbeKnown = {"probe on 0x770", 0x770, {kEcuBody, 0x02, 0x21, 0x14, 0x00, 0x00, 0x00, 0x00}};
 constexpr Request kProbeBody = {"probe on 0x750", 0x750, {kEcuBody, 0x02, 0x21, 0x14, 0x00, 0x00, 0x00, 0x00}};
+// Local ID 0 moves nothing: it answers which IDs can be controlled, one bit
+// each from 0x01 up. The XP9 says 0x11 to 0x14.
+constexpr Request kProbeTests = {"list of controls", 0x750, {kEcuBody, 0x02, kSidIoControl, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
 constexpr uint32_t kIdSpeed = 0x0B4;
 constexpr uint32_t kIdGear = 0x127;
+constexpr uint32_t kIdLevers = 0x614;
 constexpr uint32_t kIdDoors = 0x620;
 constexpr uint32_t kIdLocks = 0x638;
 constexpr uint32_t kIdBodyCounter = 0x63B; // counts up twice a second, noise here
@@ -57,7 +65,23 @@ constexpr int64_t kReplyTimeoutUs = 700 * kMs;
 constexpr int64_t kRetryPauseUs = 200 * kMs;
 constexpr int64_t kWatchUs = 2 * kSec; // for 0x638 (1 Hz) to report the outcome
 constexpr int64_t kPublishUs = 200 * kMs;
+constexpr int64_t kFlashUs = 400 * kMs; // on, and off between two: about what a blinker does
+constexpr int64_t kHazardTestUs = 3 * kSec;
 constexpr int kMaxAttempts = 3; // the first frame may only wake the car up
+
+// --- what each command sends ---------------------------------------------------
+struct Op {
+    const Request *request;
+    int64_t holdUs; // before the next one
+};
+
+constexpr Op kOpsProbe[] = {{&kProbeKnown, 0}, {&kProbeBody, 0}, {&kProbeTests, 0}};
+// Then the hazards, as the remote does: once for locked, twice for unlocked.
+constexpr Op kOpsLock[] = {{&kLock, 0}, {&kHazardOn, kFlashUs}, {&kHazardOff, 0}};
+constexpr Op kOpsUnlock[] = {
+    {&kUnlock, 0}, {&kHazardOn, kFlashUs}, {&kHazardOff, kFlashUs}, {&kHazardOn, kFlashUs}, {&kHazardOff, 0}};
+constexpr Op kOpsHazards[] = {{&kHazardOn, kHazardTestUs}, {&kHazardOff, 0}};
+constexpr Op kOpsHazardOff[] = {{&kHazardOff, 0}}; // the way out of any of these
 
 // --- shared between the two tasks ----------------------------------------------
 std::atomic<bool> g_open{false};
@@ -109,7 +133,7 @@ struct Timed {
 };
 
 enum class Reply : uint8_t { None, Positive, Negative };
-enum class Step : uint8_t { Idle, Armed, WaitAck, Pause, WaitReply, Watch };
+enum class Step : uint8_t { Idle, Armed, WaitAck, Pause, WaitReply, Hold, Watch };
 
 struct Session {
     Frame body[0x100]; // last payload of 0x600-0x6FF
@@ -125,12 +149,12 @@ struct Session {
     Step step = Step::Idle;
     Command command = Command::Probe;
     uint32_t armedForS = 0;
-    const Request *request = nullptr;
-    const Request *next = nullptr; // about to be sent (or armed)
-    const Request *then = nullptr; // after that one: the probe's second half
+    const Op *op = nullptr; // being sent, or about to be (or armed); nullptr: nothing to do
+    const Op *opsEnd = nullptr;
     int attempt = 0;
     bool transmitting = false;
     bool acked = false;
+    bool hazardsOn = false; // "on" went out, and "off" has not got through yet
     int64_t startedUs = 0;
     int64_t deadlineUs = 0;
     Frame locksBefore;
@@ -185,6 +209,10 @@ void logDoors(uint8_t b) {
          b & 0x04 ? " RL" : "", b & 0x08 ? " RR" : "");
 }
 
+void logHazards(uint8_t b) {
+    logf("  hazards: 0x614 says %s (to be confirmed)", b & 0x08 ? "on" : "off");
+}
+
 // Standing still in P, or no powertrain on the bus at all (car off, or on but
 // not READY). In the logs SPEED is exactly 0 at every standstill.
 bool parked(int64_t now) {
@@ -194,39 +222,55 @@ bool parked(int64_t now) {
     return true;
 }
 
+void logControls(const uint8_t *bits) {
+    char list[32 * 3 + 1] = "";
+    int n = 0;
+    for (int i = 0; i < 31; i++) // the 32nd only says that there are more IDs, above 0x20
+        if (bits[i / 8] & (0x80 >> (i % 8))) n += snprintf(list + n, sizeof(list) - n, " %02x", i + 1);
+    logf("  controls:%s (11 = door locks, 14 = hazards)", n ? list : " none");
+}
+
 void checkReply(uint32_t id, uint8_t len, const uint8_t *d) {
     Session &s = *g_session;
     if (s.step != Step::WaitAck && s.step != Step::WaitReply) return;
-    if (id != s.request->id + 8 || len < 4 || d[0] != kEcuBody) return;
-    const uint8_t sid = s.request->data[2];
+    const Request &r = *s.op->request;
+    if (id != r.id + 8 || len < 4 || d[0] != kEcuBody) return;
+    const uint8_t sid = r.data[2];
     if (d[2] == kSidNegative && d[3] == sid && len >= 5) {
         if (d[4] == kNrcResponsePending) return; // the real answer follows
         s.reply = Reply::Negative;
         s.replyNrc = d[4];
-    } else if (d[2] == sid + kSidPositiveOffset) {
+    } else if (d[2] == sid + kSidPositiveOffset && d[3] == r.data[3]) {
         s.reply = Reply::Positive;
+        if (&r == &kProbeTests && len == 8) logControls(d + 4);
     }
 }
 
 // --- sending -------------------------------------------------------------------
 
-void begin(const Request &r, int64_t now) {
+void attempt(const Bus &bus, int64_t now);
+
+void beginOp(const Bus &bus, int64_t now) {
     Session &s = *g_session;
-    logf("=== %s ===", r.name);
+    logf("--- %s ---", s.op->request->name);
+    s.attempt = 0;
+    s.acked = false;
+    s.reply = Reply::None;
+    attempt(bus, now);
+}
+
+void begin(const Bus &bus, int64_t now) {
+    Session &s = *g_session;
+    logf("=== %s ===", s.op->request->name);
     if (s.awake) {
         logf("[bus] awake before sending");
     } else {
         logf("[bus] %s for " SECONDS_FMT " s before sending", s.heard ? "asleep" : "nothing heard",
              SECONDS_ARG(now - s.lastFrameUs));
     }
-    s.request = &r;
-    s.attempt = 0;
-    s.acked = false;
     s.startedUs = now;
     s.locksBefore = body(kIdLocks);
-    s.reply = Reply::None;
-    s.step = Step::Pause; // the first attempt goes out on this same tick
-    s.deadlineUs = now;
+    beginOp(bus, now);
 }
 
 void finish(const Bus &bus) {
@@ -234,12 +278,24 @@ void finish(const Bus &bus) {
     if (s.transmitting) bus.setTransmit(false);
     s.transmitting = false;
     s.step = Step::Idle;
-    s.request = nullptr;
+    s.op = nullptr;
 }
 
-void logResult() {
+// Leaves the rest unsent, but never the hazards on.
+void giveUp(const Bus &bus, int64_t now) {
+    Session &s = *g_session;
+    if (s.hazardsOn && s.op->request != &kHazardOff) {
+        if (s.step == Step::WaitAck) bus.setTransmit(true); // drops the frame still being repeated
+        s.op = kOpsHazardOff;
+        s.opsEnd = std::end(kOpsHazardOff);
+        beginOp(bus, now);
+    } else {
+        finish(bus);
+    }
+}
+
+void logAnswer() {
     const Session &s = *g_session;
-    logf("--- result: %s ---", s.request->name);
     logf("  acknowledged on the bus: %s (attempts: %d)", s.acked ? "yes" : "NO", s.attempt);
     if (s.reply == Reply::Positive) {
         logf("  answer: positive");
@@ -248,8 +304,11 @@ void logResult() {
     } else {
         logf("  answer: none");
     }
-    if (s.request->data[2] != kSidIoControl) return;
-    // What 0x638 did: an old value must not pass for the outcome.
+}
+
+// What 0x638 did: an old value must not pass for the outcome.
+void logLocksOutcome() {
+    const Session &s = *g_session;
     const Frame &locks = body(kIdLocks);
     if (locks.atUs <= s.startedUs) {
         logf("  locks: 0x638 not heard after the command, look at the doors");
@@ -262,31 +321,51 @@ void logResult() {
     }
 }
 
-void conclude(const Bus &bus) {
-    logResult();
-    finish(bus);
+// The request is over, answered or not: on to the next one, or to watching.
+void endOp(const Bus &bus, int64_t now) {
+    Session &s = *g_session;
+    const Request *r = s.op->request;
+    logAnswer();
+    if (r == &kHazardOn && (!s.acked || s.reply == Reply::Negative)) s.hazardsOn = false; // they never came on
+    if (r == &kHazardOff) {
+        if (!s.acked) logf("[hazards] \"off\" did not get through: check them");
+        s.hazardsOn = false; // nothing more to be done from here
+    }
+    const bool hazards = r == &kHazardOn || r == &kHazardOff;
+    const bool carryOn = s.command == Command::Probe ||
+                         (s.acked && (s.reply == Reply::Positive || (hazards && s.reply == Reply::None)));
+    if (s.op + 1 != s.opsEnd && carryOn) {
+        s.step = Step::Hold;
+        s.deadlineUs = now + s.op->holdUs;
+        return;
+    }
+    if (s.op + 1 != s.opsEnd && !hazards) logf("  not confirmed: no flash");
+    s.step = Step::Watch;
+    s.deadlineUs = now + kWatchUs;
 }
 
 void attempt(const Bus &bus, int64_t now) {
     Session &s = *g_session;
-    if (!parked(now)) {
+    const Request &r = *s.op->request;
+    // "Off" goes out whatever the car is doing by now.
+    if (&r != &kHazardOff && !parked(now)) {
         logf("[refused] the car is moving or not in P");
-        s.next = s.then = nullptr;
-        finish(bus);
+        giveUp(bus, now);
         return;
     }
     if (!s.transmitting && !bus.setTransmit(true)) {
         logf("[can] could not leave listen-only");
         s.transmitting = true; // so that finish() puts the driver back
-        s.next = s.then = nullptr;
+        s.hazardsOn = false;
         finish(bus);
         return;
     }
     s.transmitting = true;
     s.attempt++;
     s.lastCommandUs = now;
-    logFrame("[tx] ", s.request->id, s.request->data, 8);
-    bus.send(s.request->id, s.request->data); // not queued: no acknowledge either
+    if (&r == &kHazardOn) s.hazardsOn = true;
+    logFrame("[tx] ", r.id, r.data, 8);
+    bus.send(r.id, r.data); // not queued: no acknowledge either
     s.step = Step::WaitAck;
     s.deadlineUs = now + kAckTimeoutUs;
 }
@@ -298,18 +377,12 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
     Session &s = *g_session;
     switch (s.step) {
     case Step::Idle:
-        if (s.next) {
-            const Request *r = s.next;
-            s.next = s.then;
-            s.then = nullptr;
-            begin(*r, now);
-            attempt(bus, now);
-        }
+        if (s.op) begin(bus, now);
         break;
     case Step::Armed:
         if (g_cancel.exchange(false)) {
             logf("[armed] cancelled");
-            s.next = s.then = nullptr;
+            s.op = nullptr;
             s.step = Step::Idle;
         } else if (!s.awake && now - s.lastFrameUs >= s.armedForS * kSec) {
             s.step = Step::Idle; // and off it goes, on the next tick
@@ -322,10 +395,10 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
             s.deadlineUs = now + kReplyTimeoutUs;
         } else if (busOff || now >= s.deadlineUs) {
             logf("[tx] attempt %d: %s", s.attempt, busOff ? "bus-off, check CANH/CANL" : "no acknowledge");
+            bus.setTransmit(true); // afresh: drops the frame still being repeated
             if (s.attempt >= kMaxAttempts) {
-                conclude(bus);
+                endOp(bus, now);
             } else {
-                bus.setTransmit(true); // afresh: drops the frame still being repeated
                 s.step = Step::Pause;
                 s.deadlineUs = now + kRetryPauseUs;
             }
@@ -339,12 +412,22 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
         if (s.reply == Reply::None && s.attempt < kMaxAttempts) {
             attempt(bus, now);
         } else {
-            s.step = Step::Watch;
-            s.deadlineUs = now + kWatchUs;
+            endOp(bus, now);
+        }
+        break;
+    case Step::Hold:
+        if (now >= s.deadlineUs) {
+            s.op++;
+            beginOp(bus, now);
         }
         break;
     case Step::Watch:
-        if (now >= s.deadlineUs) conclude(bus);
+        if (now < s.deadlineUs) break;
+        if (s.command == Command::Lock || s.command == Command::Unlock) {
+            logf("--- outcome ---");
+            logLocksOutcome();
+        }
+        finish(bus);
         break;
     }
 }
@@ -356,18 +439,20 @@ void takeMail(int64_t now) {
     const uint32_t mail = g_mail.exchange(0);
     s.command = static_cast<Command>((mail >> 24) & 0x7F);
     s.armedForS = mail & 0xFFFFFF;
+    const auto send = [&s](const auto &ops) {
+        s.op = std::begin(ops);
+        s.opsEnd = std::end(ops);
+    };
     switch (s.command) {
-    case Command::Probe:
-        s.next = &kProbeKnown;
-        s.then = &kProbeBody;
-        break;
-    case Command::Lock: s.next = &kLock; break;
-    case Command::Unlock: s.next = &kUnlock; break;
+    case Command::Probe: send(kOpsProbe); break;
+    case Command::Lock: send(kOpsLock); break;
+    case Command::Unlock: send(kOpsUnlock); break;
+    case Command::Hazards: send(kOpsHazards); break;
     }
     g_cancel = false;
     if (s.armedForS == 0) return;
     s.step = Step::Armed;
-    logf("[armed] %s, once the bus has been silent for %lu s (now: %s, " SECONDS_FMT " s)", s.next->name,
+    logf("[armed] %s, once the bus has been silent for %lu s (now: %s, " SECONDS_FMT " s)", s.op->request->name,
          static_cast<unsigned long>(s.armedForS), s.awake ? "awake" : "silent",
          SECONDS_ARG(now - (s.awake ? s.awakeSinceUs : s.lastFrameUs)));
 }
@@ -376,8 +461,8 @@ void publish(int64_t now) {
     const Session &s = *g_session;
     Snapshot p;
     p.activity = s.step == Step::Armed ? Activity::Armed
-                 : s.step == Step::Idle && !s.next ? Activity::Idle
-                                                   : Activity::Sending;
+                 : s.step == Step::Idle && !s.op ? Activity::Idle
+                                                 : Activity::Sending;
     p.command = s.command;
     p.armedForS = s.armedForS;
     p.heard = s.heard;
@@ -475,17 +560,19 @@ void onFrame(uint32_t id, bool extended, bool rtr, uint8_t dlc, const uint8_t *d
     } else if (id >= 0x700) {
         logFrame("", id, data, len);
         checkReply(id, len, data);
-    } else if (id >= 0x620 && id != kIdBodyCounter) {
+    } else if (id == kIdLevers || (id >= 0x620 && id != kIdBodyCounter)) {
         Frame &f = s.body[id & 0xFF];
         f.atUs = now;
         if (f.seen && f.len == len && memcmp(f.data, data, len) == 0) return;
         const bool first = !f.seen;
         const uint8_t doorsBefore = f.data[5];
+        const uint8_t hazardsBefore = f.data[3] & 0x08;
         f.seen = true;
         f.len = len;
         memcpy(f.data, data, len);
         logFrame("", id, data, len);
         if (id == kIdLocks) logLocks(data[2]);
+        if (id == kIdLevers && (first || hazardsBefore != (f.data[3] & 0x08))) logHazards(f.data[3]);
         if (id == kIdDoors && (first || doorsBefore != f.data[5])) logDoors(f.data[5]);
     }
 }
@@ -493,17 +580,24 @@ void onFrame(uint32_t id, bool extended, bool rtr, uint8_t dlc, const uint8_t *d
 void tick(const Bus &bus, bool acked, bool busOff) {
     const int64_t now = esp_timer_get_time();
     if (g_open != g_running) {
-        if (g_running) {
+        if (g_running && g_session->hazardsOn) {
+            // Closing waits for "off" to get through, a few seconds at worst.
+            if (g_session->op->request != &kHazardOff) {
+                giveUp(bus, now);
+                return; // what was acknowledged until now was not "off"
+            }
+        } else if (g_running) {
             if (g_session->step != Step::Idle) logf("[closed] maintenance closed: request dropped");
             finish(bus);
             g_running = false;
             g_active = false;
             return;
+        } else {
+            g_running = true;
+            new (g_session) Session(); // in place: the CAN task's stack has no room for one
+            g_session->lastFrameUs = now;
+            logf("--- maintenance opened ---");
         }
-        g_running = true;
-        new (g_session) Session(); // in place: the CAN task's stack has no room for one
-        g_session->lastFrameUs = now;
-        logf("--- maintenance opened ---");
     }
     if (!g_running) return;
 
@@ -517,7 +611,7 @@ void tick(const Bus &bus, bool acked, bool busOff) {
             logf("[bus] asleep: it was awake for " SECONDS_FMT " s", SECONDS_ARG(s.lastFrameUs - s.awakeSinceUs));
         }
     }
-    if (s.step == Step::Idle && !s.next) takeMail(now);
+    if (s.step == Step::Idle && !s.op) takeMail(now);
 
     const Step before = s.step;
     step(bus, acked, busOff, now);
@@ -525,7 +619,7 @@ void tick(const Bus &bus, bool acked, bool busOff) {
     if (s.step != before || now - s.publishedUs >= kPublishUs) {
         s.publishedUs = now;
         publish(now);
-        if (s.step == Step::Idle && !s.next) g_active = false; // now that the page can see it
+        if (s.step == Step::Idle && !s.op) g_active = false; // now that the page can see it
     }
 }
 
