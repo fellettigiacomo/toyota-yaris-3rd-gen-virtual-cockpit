@@ -18,10 +18,9 @@
 namespace DoorTest {
 
 enum class Command : uint8_t {
-    Probe,   // harmless reads, on 0x770 (known to answer) and on 0x750
-    Lock,    // then one flash of the hazards, as the remote does
-    Unlock,  // then two
-    Hazards, // on for 3 s
+    Lock,
+    Unlock,
+    Hazards, // looks for the hazard lights: asks what can be controlled, then tries
 };
 
 enum class Activity : uint8_t {
@@ -32,7 +31,8 @@ enum class Activity : uint8_t {
 
 struct Snapshot {
     Activity activity = Activity::Idle;
-    Command command = Command::Probe; // the one armed or being sent
+    Command command = Command::Lock; // the one armed or being sent
+    const char *sending = "";         // Sending: which part of it
     uint32_t armedForS = 0;           // Armed: seconds of silence it waits for
     bool heard = false;               // any frame since maintenance opened
     bool awake = false;               // the bus is talking
@@ -45,7 +45,7 @@ struct Snapshot {
 // --- maintenance mode's side (its own task) ----------------------------------
 
 void open();  // maintenance opened: start listening
-void close(); // ... closed: drops whatever is armed or being sent (hazards off first)
+void close(); // ... closed: drops whatever is armed or being sent (lights off first)
 
 // Sends now (afterS = 0), or once the bus has been silent for afterS seconds.
 // nullptr if taken, else why not, for the page.

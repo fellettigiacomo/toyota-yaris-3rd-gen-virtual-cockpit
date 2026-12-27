@@ -203,14 +203,13 @@
     <button class="secondary" id="doorOpen" style="margin-top:0">Open the test</button>
     <div class="hidden" id="doorView">
       <p class="small muted">Sends the car a real lock or unlock command. Keep <b>a window open and the key in
-        your hand</b>. Only at a standstill, in P. The hazards should flash once for locked, twice for unlocked.</p>
+        your hand</b>. Only at a standstill, in P.</p>
       <div class="row"><span class="muted">Car's bus</span><span class="value" id="doorBus">–</span></div>
-      <div class="row"><span class="muted">Locks (to be confirmed)</span><span class="value" id="doorLocks">–</span></div>
+      <div class="row"><span class="muted">Locks</span><span class="value" id="doorLocks">–</span></div>
       <div class="row"><span class="muted">Doors</span><span class="value" id="doorDoors">–</span></div>
       <div class="field"><span class="label">When</span><div class="choices" id="doorWhen" style="margin-top:6px"></div></div>
-      <div class="pair"><button class="secondary" id="doorProbe">Probe</button>
-        <button class="secondary" id="doorHazards">Hazards 3 s</button></div>
       <div class="pair"><button id="doorLock">Lock</button><button id="doorUnlock">Unlock</button></div>
+      <button class="secondary" id="doorHazards">Look for the hazards</button>
       <div class="status muted hidden" id="doorNote"><span class="dot"></span><span></span></div>
       <button class="danger hidden" id="doorCancel">Cancel</button>
       <div class="msg" id="doorMsg"></div>
@@ -582,7 +581,7 @@ let doorNext = 0;     // how far into the cockpit's log this page has read
 let doorText = '';
 let doorTimer = 0;
 
-const DOOR_BUTTONS = ['doorProbe', 'doorHazards', 'doorLock', 'doorUnlock'];
+const DOOR_BUTTONS = ['doorHazards', 'doorLock', 'doorUnlock'];
 
 const span = (s) => s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
 
@@ -599,7 +598,7 @@ function renderDoors(d) {
   const allowed = idle && (d.parked || doorAfter > 0);
   for (const id of DOOR_BUTTONS) $(id).disabled = !allowed;
   $('doorCancel').classList.toggle('hidden', d.activity !== 'armed');
-  if (d.activity === 'sending') status('doorNote', 'cyan', 'Sending ' + d.command + '…');
+  if (d.activity === 'sending') status('doorNote', 'cyan', d.command === 'hazards' ? 'Do the hazards blink? ' + d.sending : 'Sending ' + d.command + '…');
   else if (d.activity === 'armed') {
     status('doorNote', 'amber', d.awake ? 'Armed: ' + d.command + ', waiting for the bus to fall asleep'
       : 'Armed: ' + d.command + ' in ' + span(Math.max(0, d.armedFor - d.stateFor)));
@@ -643,7 +642,6 @@ $('doorOpen').onclick = () => {
   choices($('doorWhen'), DOOR_WHEN, doorAfter, (v) => { doorAfter = v; });
   pollDoors();
 };
-$('doorProbe').onclick = () => sendDoor('probe');
 $('doorHazards').onclick = () => sendDoor('hazards');
 $('doorLock').onclick = () => sendDoor('lock');
 $('doorUnlock').onclick = () => sendDoor('unlock');

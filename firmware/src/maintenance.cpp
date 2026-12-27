@@ -438,11 +438,11 @@ void handleDoors() {
                                                                        : "idle";
     const char *command = d.command == DoorTest::Command::Lock     ? "lock"
                           : d.command == DoorTest::Command::Unlock ? "unlock"
-                          : d.command == DoorTest::Command::Hazards ? "hazards"
-                                                                    : "probe";
+                                                                   : "hazards";
     String j = "{";
     j += "\"activity\":" + jsonString(activity);
     j += ",\"command\":" + jsonString(command);
+    j += ",\"sending\":" + jsonString(d.sending);
     j += ",\"armedFor\":" + String(d.armedForS);
     j += ",\"heard\":" + String(d.heard ? "true" : "false");
     j += ",\"awake\":" + String(d.awake ? "true" : "false");
@@ -466,8 +466,7 @@ void handleDoorsCommand() {
         return sendOk();
     }
     DoorTest::Command command;
-    if (cmd == "probe") command = DoorTest::Command::Probe;
-    else if (cmd == "lock") command = DoorTest::Command::Lock;
+    if (cmd == "lock") command = DoorTest::Command::Lock;
     else if (cmd == "unlock") command = DoorTest::Command::Unlock;
     else if (cmd == "hazards") command = DoorTest::Command::Hazards;
     else return sendError(400, "No such command.");
