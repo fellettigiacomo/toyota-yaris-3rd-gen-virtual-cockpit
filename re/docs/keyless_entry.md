@@ -101,9 +101,13 @@ The length byte is `05`: `06` is refused for `14` and `15`.
 
 ## The module in the car
 
-- **Not the cockpit**: it is powered by the radio's USB port, which goes off with
-  the car. A small ESP32 of its own, always powered from the 12 V, with a 3.3 V
-  CAN transceiver on the same two wires.
+- **The cockpit, or one of its own**: on the radio's USB port the cockpit goes off
+  with the car. On permanent 12 V it stays, and its
+  [parking mode](../../README.md#parking-mode) already listens to the bus with the
+  car off: looking for the remote would go there (`listen()` in
+  `firmware/src/parking.cpp`), with no deep sleep while it looks. Otherwise a small
+  ESP32 of its own, always powered from the 12 V, with a 3.3 V CAN transceiver on
+  the same two wires.
 - **Listen-only except while sending**, as the tests did: a node that does not
   transmit cannot disturb the car. The legacy TWAI driver has to be uninstalled and
   installed again to change mode. Any node acknowledges a frame, the Simplesoft
@@ -140,7 +144,15 @@ buttons, only power from its battery.
   a CR2032 over a clear case with Toyota's board in it. To be measured on the real
   key, with a ruler in the picture. From sellers' pages it should be a `BA7EQ`,
   89904-0D130, 433 MHz: to be checked on the key.
-- **Separate**: [Puck.js v2.1](https://shop.espruino.com/ble/puckjs), 36 × 12.5 mm,
+- **Separate, a finished tag**: Holyiot 25027, an nRF54L15 with accelerometer,
+  buzzer and CR2032 in a case for the key ring, €22 plus shipping on AliExpress. It
+  is programmed through four pads on its back (VDD, GND, SWDIO, SWDCLK) with a debug
+  probe, such as Raspberry Pi's at about €14, and
+  [pyOCD](https://wiki.makerdiary.com/nrf54l15-connectkit/guides/programming/programming-the-nrf54l15/).
+  No documentation found: ask the seller for the pins of accelerometer, buzzer and
+  LED first. Zephyr supports
+  [its sibling, the 25008](https://docs.zephyrproject.org/latest/boards/holyiot/holyiot_25008/doc/index.html).
+- **Separate, no probe needed**: [Puck.js v2.1](https://shop.espruino.com/ble/puckjs), 36 × 12.5 mm,
   £32.40, with case, button, motion sensor and CR2032, programmed from the
   browser. 4 to 11 months on a battery, worked out from
   [its figures](https://www.espruino.com/Puck.js).
