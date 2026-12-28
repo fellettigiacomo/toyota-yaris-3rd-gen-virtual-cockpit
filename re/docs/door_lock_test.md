@@ -1,14 +1,16 @@
 # Door lock test
 
-**Known so far** (2026-12-27 and 28):
+**It works, asleep too** (2026-12-27 and 28). A module on the CAN bus can lock and
+unlock this car by sending the frame that a press of the remote makes, `0x631`:
 
-- The diagnostic command locks and unlocks, with the car on and off, answered in
-  about 10 ms. `0x638` byte 2 goes `1f` (unlocked) to `00` (locked) and back.
-- It wakes the car up: after 59 s of silence the first frame started the bus and
-  the second, 0.75 s later, was answered. The doors were locked already, so an
-  unlock from asleep is still to be seen.
-- After a lock by the **remote**, the diagnostic unlock does nothing: see below.
-- The remote's press is on the bus, on `0x631`. Sending it is the next test.
+- After **32 min 51 s** of silence on the bus: the first frame wakes it, the body
+  ECU answers the second 0.75 s later, and all the doors are unlocked 1.04 s after
+  the first. Most of that is the test waiting before it asks again.
+- The car then does all that it does for the remote, the hazards included.
+- It goes back to sleep by itself: the last frame was 4.7 and 4.9 s after the
+  last command, twice. Not seen after an unlock: the next command came first.
+- The body ECU's diagnostic command works as well, but not after a lock by the
+  remote: see below.
 
 Temporary. One question: does this car lock and unlock its doors on a CAN
 frame of ours, both awake and **asleep**? The answer decides how a
@@ -57,7 +59,10 @@ Byte 5 of `0x631`, `0a` above, was `1a`, `02`, `0a`, `12`, `1a` in turn, locks a
 unlocks alike: bits 3 and 4 count the presses, 0 to 3 and round again. There is
 nothing else in the frame that changes. *As the remote* sends the press with the
 next count, the release 0.4 s later, and if the locks have not moved tries the
-other counts.
+other counts. It has never needed to.
+
+The real one repeats the press every 50 ms for as long as it lasts, then sends the
+release once. A single press and a single release are enough.
 
 After a lock by the remote the body ECU still answers the diagnostic unlock, but
 with `40 03 70 11 00` instead of `40 02 70 11`, and nothing moves; a diagnostic
@@ -108,16 +113,17 @@ phone button to open maintenance, scan the code, open the test.
 All with the car off and the doors closed. Watch the doors and the hazards each
 time, and look at *Locks* on the page.
 
-1. *As the remote*: **Unlock**, then **Lock**. Do the hazards flash by themselves?
+1. *As the remote*: **Unlock**, then **Lock**.
 2. Lock with the real **remote**, then *As the remote*: **Unlock**. This is what
    the diagnostics cannot do.
 3. Lock and unlock with the real remote again: does it still work at the first
    press, after ours?
-4. **Asleep.** Lock, pick *Asleep 1 min*, press *As the remote*: **Unlock**.
-   Repeat with 5 and 30 minutes, as ECUs can drop into a deeper sleep later on.
-   The phone can be locked meanwhile. Each time the bus must go back to sleep by
-   itself: if it does not, the test is keeping the car awake and draining its
-   12 V battery.
+4. **Asleep.** Lock, pick a time under *When*, press *As the remote*: **Unlock**.
+   The phone can be locked meanwhile. The bus must go back to sleep by itself: if
+   it does not, the test is keeping the car awake and draining its 12 V battery.
+
+Done with success on 2026-12-28, the last one after half an hour. Not tried: a
+night or more, when some ECUs may sleep deeper.
 
 The cockpit can stay locked in the car: once the test has been opened on a page,
 the network stays up for 3 hours without a page open instead of 10 minutes.
@@ -136,6 +142,3 @@ Save the log before unplugging the cockpit.
 
 The acknowledge comes from any node on the bus, the Simplesoft box included:
 only the answer and the doors tell whether the command was taken.
-
-If the doors do not move with the car asleep, the way out is the original remote,
-its buttons pressed by a Bluetooth board.
