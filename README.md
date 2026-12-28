@@ -10,10 +10,8 @@ car's own CAN bus, reverse-engineered from scratch.
 - `dbc/` — the decoded signals as a DBC file
 - `3d/` — Fusion 360 and 3MF files for the enclosure
 
-> **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`),
-> with one temporary exception: the [door lock test](re/docs/door_lock_test.md)
-> on the maintenance page, which sends a command when you press its button.
-> Still, read the bring-up procedure in
+> **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`):
+> it cannot send anything to the car. Still, read the bring-up procedure in
 > [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md) before
 > connecting to a running car.
 
@@ -146,6 +144,7 @@ logs to SD is in [`re/obd-capture-fw/`](re/obd-capture-fw/).
 - [`re/docs/decoded_signals_summary.md`](re/docs/decoded_signals_summary.md) — quick table
 - [`re/docs/signal_findings.md`](re/docs/signal_findings.md) — method and evidence
 - [`re/docs/capture_survey.md`](re/docs/capture_survey.md) — full sweep of all IDs, open questions
+- [`re/docs/keyless_entry.md`](re/docs/keyless_entry.md) — locking and unlocking over CAN, for a future keyless entry
 
 ## Status
 

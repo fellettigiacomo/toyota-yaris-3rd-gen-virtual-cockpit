@@ -151,12 +151,6 @@
   }
   button.choice.on { border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); }
   .swatch { width: 22px; height: 22px; border-radius: 6px; flex: none; }
-  pre.log {
-    margin: 12px 0 0; padding: 12px; height: 260px; overflow: auto; border-radius: 12px;
-    background: var(--bg); border: 1px solid var(--line); color: var(--text);
-    font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
-  }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .editor h3 { margin: 0 0 4px; font-size: 20px; }
   footer { text-align: center; margin-top: 16px; }
 </style>
@@ -194,33 +188,6 @@
       <button class="secondary" id="pCancel">Cancel</button>
       <button class="danger" id="pDelete">Delete profile</button>
       <div class="msg" id="pMsg"></div>
-    </div>
-  </section>
-
-  <!-- Temporary: see src/door_test.h. -->
-  <section class="card">
-    <div class="head"><h2>Door lock test</h2><span class="badge">Temporary</span></div>
-    <button class="secondary" id="doorOpen" style="margin-top:0">Open the test</button>
-    <div class="hidden" id="doorView">
-      <p class="small muted">Sends the car a real lock or unlock command. Keep <b>a window open and the key in
-        your hand</b>. Only at a standstill, in P. The hazards should flash once for locked, twice
-        for unlocked.</p>
-      <div class="row"><span class="muted">Car's bus</span><span class="value" id="doorBus">–</span></div>
-      <div class="row"><span class="muted">Locks</span><span class="value" id="doorLocks">–</span></div>
-      <div class="row"><span class="muted">Doors</span><span class="value" id="doorDoors">–</span></div>
-      <div class="field"><span class="label">When</span><div class="choices" id="doorWhen" style="margin-top:6px"></div></div>
-      <div class="field"><span class="label">As the remote</span>
-        <div class="pair"><button id="doorRemoteLock">Lock</button><button id="doorRemoteUnlock">Unlock</button></div></div>
-      <div class="field"><span class="label">By diagnostics</span>
-        <div class="pair"><button class="secondary" id="doorLock">Lock</button>
-          <button class="secondary" id="doorUnlock">Unlock</button></div></div>
-      <div class="status muted hidden" id="doorNote"><span class="dot"></span><span></span></div>
-      <button class="danger hidden" id="doorCancel">Cancel</button>
-      <div class="msg" id="doorMsg"></div>
-      <pre class="log" id="doorLog"></pre>
-      <div class="pair"><button class="secondary" id="doorCopy">Copy log</button>
-        <button class="secondary" id="doorSave">Save log</button></div>
-      <p class="hint">The log is lost when the cockpit loses power: save it first.</p>
     </div>
   </section>
 
@@ -589,101 +556,6 @@ $('pDelete').onclick = async () => {
     closeEditor();
     msg('profMsg', 'Deleted ' + p.name + '.', true);
   } catch (e) { msg('pMsg', e.message); }
-};
-
-// --- door lock test (temporary) --------------------------------------------------
-
-const DOOR_WHEN = [
-  { value: 0, label: 'Now' }, { value: 60, label: 'Asleep 1 min' },
-  { value: 300, label: 'Asleep 5 min' }, { value: 1800, label: 'Asleep 30 min' },
-];
-let doorAfter = 0;    // seconds of silence on the bus to wait for before sending
-let doorNext = 0;     // how far into the cockpit's log this page has read
-let doorText = '';
-let doorTimer = 0;
-
-const DOOR_BUTTONS = { doorRemoteLock: 'remote-lock', doorRemoteUnlock: 'remote-unlock', doorLock: 'lock', doorUnlock: 'unlock' };
-
-const span = (s) => s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
-
-function renderDoors(d) {
-  $('doorBus').textContent = !d.heard ? 'Nothing heard for ' + span(d.stateFor)
-    : (d.awake ? 'Awake for ' : 'Asleep for ') + span(d.stateFor);
-  const bits = d.locks & 0x1f;
-  $('doorLocks').textContent = d.locks < 0 ? 'Not seen yet'
-    : (bits === 0x1f ? 'Unlocked' : bits === 0 ? 'Locked' : 'Mixed') + ' · ' + d.locks.toString(16).padStart(2, '0');
-  const open = [['FL', 0x20], ['FR', 0x10], ['RL', 0x04], ['RR', 0x08]].filter(([, b]) => d.doors & b).map(([n]) => n);
-  $('doorDoors').textContent = d.doors < 0 ? 'Not seen yet' : open.length ? 'Open: ' + open.join(', ') : 'All closed';
-
-  const idle = d.activity === 'idle';
-  const allowed = idle && (d.parked || doorAfter > 0);
-  for (const id in DOOR_BUTTONS) $(id).disabled = !allowed;
-  $('doorCancel').classList.toggle('hidden', d.activity !== 'armed');
-  if (d.activity === 'sending') status('doorNote', 'cyan', 'Sending: ' + d.sending);
-  else if (d.activity === 'armed') {
-    status('doorNote', 'amber', d.awake ? 'Armed: ' + d.command + ', waiting for the bus to fall asleep'
-      : 'Armed: ' + d.command + ' in ' + span(Math.max(0, d.armedFor - d.stateFor)));
-  } else status('doorNote', 'amber', d.parked ? '' : 'The car is moving or not in P');
-
-  if (d.from < doorNext) doorText = '';                  // the cockpit has restarted
-  else if (d.from > doorNext) doorText += '[…]\n';       // older lines already overwritten
-  doorNext = d.next;
-  if (d.log || !$('doorLog').textContent) {
-    const log = $('doorLog');
-    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    doorText += d.log;
-    log.textContent = doorText.split('\n').slice(-400).join('\n') || 'Nothing yet';
-    if (atEnd) log.scrollTop = log.scrollHeight;
-  }
-}
-
-async function pollDoors() {
-  clearTimeout(doorTimer);
-  let more = false;
-  try {
-    const d = await api('/api/doors?from=' + doorNext);
-    renderDoors(d);
-    more = d.log.length >= 4096; // a full chunk: there is more to fetch
-  } catch (e) { /* the pill at the top says so */ }
-  doorTimer = setTimeout(pollDoors, more ? 50 : 1000);
-}
-
-async function sendDoor(command) {
-  if (command.endsWith('unlock') && !doorAfter && !confirm('Unlock the car now?')) return;
-  msg('doorMsg', '');
-  for (const id in DOOR_BUTTONS) $(id).disabled = true;
-  try { await api('/api/doors', { command, after: doorAfter }); } catch (e) { msg('doorMsg', e.message); }
-  clearTimeout(doorTimer);
-  doorTimer = setTimeout(pollDoors, 300);
-}
-
-$('doorOpen').onclick = () => {
-  $('doorOpen').classList.add('hidden');
-  $('doorView').classList.remove('hidden');
-  choices($('doorWhen'), DOOR_WHEN, doorAfter, (v) => { doorAfter = v; });
-  pollDoors();
-};
-for (const id in DOOR_BUTTONS) $(id).onclick = () => sendDoor(DOOR_BUTTONS[id]);
-$('doorCancel').onclick = () => sendDoor('cancel');
-
-// No clipboard API here: browsers keep it for https pages.
-$('doorCopy').onclick = () => {
-  const t = document.createElement('textarea');
-  t.value = doorText;
-  t.readOnly = true;
-  document.body.appendChild(t);
-  t.select();
-  t.setSelectionRange(0, t.value.length);
-  const ok = document.execCommand('copy');
-  t.remove();
-  msg('doorMsg', ok ? 'Log copied.' : 'Could not copy: use Save log.', ok);
-};
-$('doorSave').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([doorText], { type: 'text/plain' }));
-  a.download = 'door-test.log';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 };
 
 // --- LEDs ----------------------------------------------------------------------
