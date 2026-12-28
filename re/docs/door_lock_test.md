@@ -122,8 +122,9 @@ time, and look at *Locks* on the page.
    The phone can be locked meanwhile. The bus must go back to sleep by itself: if
    it does not, the test is keeping the car awake and draining its 12 V battery.
 
-Done with success on 2026-12-28, the last one after half an hour. Not tried: a
-night or more, when some ECUs may sleep deeper.
+On 2026-12-28 1, 2 and 4 worked, the last one after half an hour and a lock by the
+real remote. Not confirmed: 3. Not tried: a night or more, when some ECUs may
+sleep deeper.
 
 The cockpit can stay locked in the car: once the test has been opened on a page,
 the network stays up for 3 hours without a page open instead of 10 minutes.
