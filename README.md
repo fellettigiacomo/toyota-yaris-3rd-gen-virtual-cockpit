@@ -81,15 +81,17 @@ network in between.
 
 The scenes live in [`firmware/ambient/scenes.json`](firmware/ambient/scenes.json).
 The cockpit sends WLED its presets after an update that changes them, or from
-the maintenance page. WLED setup: [`firmware/ambient/README.md`](firmware/ambient/README.md).
+the maintenance page, and keeps WLED itself up to date. WLED setup:
+[`firmware/ambient/README.md`](firmware/ambient/README.md).
 
 ## Maintenance and updates
 
 Hold the lower phone button at a standstill. The cockpit joins the saved
 WiFi (the phone's hotspot), installs the latest build of `main` from GitHub
-if there is a newer one, and shows a QR code to its settings page. With no
-network around it opens its own, `YARIS-COCKPIT`, with the password on the
-screen.
+if there is a newer one, then brings the LEDs' WLED to the version
+[this repository names](firmware/ambient/README.md#wled-version), and shows a
+QR code to its settings page. With no network around it opens its own,
+`YARIS-COCKPIT`, with the password on the screen.
 
 ![Maintenance](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/13_maint_online_updated.png?raw=true)
 

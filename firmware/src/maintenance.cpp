@@ -2,9 +2,12 @@
 #include "app_config.h"
 #include "build_info.h"
 #include "web_page.h"
+#include "ambient_control.h"
 #include "ambient_link.h"
 #include "ambient_scenes.h"
 #include "ambient_wled_files.h"
+#include "ambient_wled_firmware.h"
+#include "wled_version.h"
 #include "door_test.h"
 #include "profiles.h"
 
@@ -27,6 +30,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <mbedtls/sha256.h>
 
 // Arduino's core marks a freshly booted build good on its own, before
 // setup(), unless told this sketch decides when (esp32-hal-misc.c). It does:
@@ -50,6 +54,9 @@ namespace {
 //   wled_ssid    WLED's access point's name (AMBIENT_WLED_SSID until set)
 //   wled_pass    ... and its password (MAINT_WLED_DEFAULT_PASS until set)
 //   wled_hash    the scenes WLED was last given (AmbientWledFiles::kHash)
+//   wled_ver     the version WLED last said it runs
+//   wled_try     the version last installed on it from here, until it is seen
+//                running: still on an older one, WLED went back by itself
 constexpr const char *kNs = "maint";
 
 char g_ssid[33] = {};
@@ -59,6 +66,8 @@ char g_badSha[16] = {};
 char g_wledSsid[33] = {};
 char g_wledPass[65] = {};
 char g_wledHash[16] = {};
+char g_wledVer[24] = {};
+char g_wledTry[24] = {};
 
 bool g_doorsUsed = false;  // the door lock test has been open on a page since the start
 bool g_reopen = false;     // this boot came from an update or an upload
@@ -79,6 +88,8 @@ void loadSettings() {
         strncpy(g_wledPass, MAINT_WLED_DEFAULT_PASS, sizeof(g_wledPass) - 1);
     }
     p.getString("wled_hash", g_wledHash, sizeof(g_wledHash));
+    p.getString("wled_ver", g_wledVer, sizeof(g_wledVer));
+    p.getString("wled_try", g_wledTry, sizeof(g_wledTry));
     p.end();
 }
 
@@ -139,6 +150,13 @@ LedState g_ledState = LedState::Pending;
 char g_ledError[128] = {};
 
 bool ledsInSync() { return strcmp(g_wledHash, AmbientWledFiles::kHash) == 0; }
+
+// WLED's own version. Same rule: only the maintenance task touches these.
+WledVersion::Info g_wled;   // what WLED said in this session, empty if it did not
+bool g_wledAsked = false;   // it was asked in this session
+char g_wledError[224] = {}; // why it is not on the version it should be
+
+bool wledCurrent() { return WledVersion::current(g_wledVer); }
 
 // --- rollback --------------------------------------------------------------
 
@@ -212,6 +230,8 @@ const char *phaseName(Phase p) {
     case Phase::Online: return "online";
     case Phase::Hotspot: return "hotspot";
     case Phase::SyncingLeds: return "syncing_leds";
+    case Phase::CheckingWled: return "checking_wled";
+    case Phase::UpdatingWled: return "updating_wled";
     }
     return "?";
 }
@@ -228,6 +248,8 @@ const char *noteName(Note n) {
     case Note::NetworkNotFound: return "network_not_found";
     case Note::LedsSynced: return "leds_synced";
     case Note::LedSyncFailed: return "led_sync_failed";
+    case Note::WledUpdated: return "wled_updated";
+    case Note::WledNotUpdated: return "wled_not_updated";
     }
     return "";
 }
@@ -269,6 +291,14 @@ void handleStatus() {
     j += ",\"password\":" + jsonString(g_wledPass);
     j += ",\"channel\":" + String(AmbientLink::channel());
     j += ",\"files\":" + jsonString(AmbientWledFiles::kHash) + "}";
+    const char *wled = wledCurrent()       ? "current"
+                       : g_wledError[0]    ? "failed"
+                       : g_wledVer[0]      ? "due"
+                                           : "unknown";
+    j += ",\"wled\":{\"state\":" + jsonString(wled);
+    j += ",\"error\":" + jsonString(wledCurrent() ? "" : g_wledError);
+    j += ",\"installed\":" + jsonString(g_wledVer);
+    j += ",\"wanted\":" + jsonString(AmbientWledFirmware::kVersion) + "}";
     j += "}";
     sendJson(200, j);
 }
@@ -358,6 +388,11 @@ void handleWledNetwork() {
         copy(g_wledSsid, sizeof(g_wledSsid), ssid.c_str());
         p.putString("wled_ssid", g_wledSsid);
         AmbientLink::setSsid(g_wledSsid);
+        // Maybe another WLED altogether: what the last one said is void.
+        g_wledVer[0] = g_wledTry[0] = g_wledError[0] = '\0';
+        g_wledAsked = false;
+        p.remove("wled_ver");
+        p.remove("wled_try");
     }
     if (!pass.isEmpty()) {
         copy(g_wledPass, sizeof(g_wledPass), pass.c_str());
@@ -711,22 +746,23 @@ void formatBuild(char *dst, size_t n, const char *sha, int run) {
 }
 
 // Joined: is there a newer build? If so it is installed and the board
-// restarts into it, and this does not return.
-void checkForUpdate() {
+// restarts into it, and this does not return. True if there is nothing (more)
+// to install, false if GitHub could not be asked or the update failed.
+bool checkForUpdate() {
     setPhase(Phase::Checking);
     Remote r;
     if (!fetchRemote(r)) {
         setNote(Note::CheckFailed);
-        return;
+        return false;
     }
     Serial.printf("[maint] latest build: %s (run %d), this one: %s\n", r.sha, r.run, BuildInfo::kSha);
     if (strcmp(r.sha, BuildInfo::kSha) == 0) {
         setNote(Note::UpToDate);
-        return;
+        return true;
     }
     if (strcmp(r.sha, g_badSha) == 0) {
         setNote(Note::RolledBack); // it was tried, and did not start
-        return;
+        return true;
     }
     edit([&](Status &s) {
         formatBuild(s.newBuild, sizeof(s.newBuild), r.sha, r.run);
@@ -735,28 +771,33 @@ void checkForUpdate() {
     });
     if (download()) restartInto(r.sha);
     if (!stopping()) setNote(Note::UpdateFailed);
+    return false;
 }
 
 // --- WLED --------------------------------------------------------------------------
 
-// One file to WLED's /upload, the way its file editor sends it. nullptr if
-// WLED took it, else why not, for the page.
-const char *sendToWled(const char *host, const char *name, const char *data) {
+// Posts one file to WLED as a browser's form does. Returns the HTTP status,
+// kNotSent if the file did not get through, kNoAnswer if it did but WLED said
+// nothing.
+constexpr int kNotSent = -1;
+constexpr int kNoAnswer = 0;
+
+int postToWled(const char *path, const char *field, const char *name, const char *mime, const uint8_t *data, int len,
+               int timeoutMs, void (*progress)(int pct) = nullptr) {
     static const char kBoundary[] = "----YarisCockpit";
     char head[192], tail[48], url[48], type[64];
     int headLen = snprintf(head, sizeof(head),
-                           "--%s\r\nContent-Disposition: form-data; name=\"data\"; filename=\"%s\"\r\n"
-                           "Content-Type: application/json\r\n\r\n",
-                           kBoundary, name);
+                           "--%s\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"%s\"\r\n"
+                           "Content-Type: %s\r\n\r\n",
+                           kBoundary, field, name, mime);
     int tailLen = snprintf(tail, sizeof(tail), "\r\n--%s--\r\n", kBoundary);
-    snprintf(url, sizeof(url), "http://%s/upload", host);
+    snprintf(url, sizeof(url), "http://%s%s", WiFi.gatewayIP().toString().c_str(), path);
     snprintf(type, sizeof(type), "multipart/form-data; boundary=%s", kBoundary);
-    int len = static_cast<int>(strlen(data));
 
     esp_http_client_config_t c = {};
     c.url = url;
     c.method = HTTP_METHOD_POST;
-    c.timeout_ms = 8000;
+    c.timeout_ms = timeoutMs;
     esp_http_client_handle_t h = esp_http_client_init(&c);
     esp_http_client_set_header(h, "Content-Type", type);
     auto writeAll = [&](const char *p, int n) {
@@ -768,25 +809,117 @@ const char *sendToWled(const char *host, const char *name, const char *data) {
         }
         return true;
     };
-    int code = -1;
-    if (esp_http_client_open(h, headLen + len + tailLen) == ESP_OK && writeAll(head, headLen) && writeAll(data, len) &&
-        writeAll(tail, tailLen) && esp_http_client_fetch_headers(h) >= 0) {
+    auto writeData = [&] {
+        constexpr int kChunk = 4096;
+        for (int at = 0; at < len; at += kChunk) {
+            if (!writeAll(reinterpret_cast<const char *>(data) + at, len - at < kChunk ? len - at : kChunk)) return false;
+            if (progress) progress(static_cast<int>(at * 100LL / len));
+        }
+        return true;
+    };
+    int code = kNotSent;
+    if (esp_http_client_open(h, headLen + len + tailLen) == ESP_OK && writeAll(head, headLen) && writeData() &&
+        writeAll(tail, tailLen)) {
+        code = kNoAnswer;
+    }
+    // Asked for even if the file did not get through: WLED may have said why
+    // and closed the connection on the rest.
+    if (esp_http_client_fetch_headers(h) >= 0 && esp_http_client_get_status_code(h) > 0) {
         code = esp_http_client_get_status_code(h);
     }
     esp_http_client_close(h);
     esp_http_client_cleanup(h);
     Serial.printf("[maint] %s to WLED: HTTP %d\n", name, code);
+    return code;
+}
+
+// One file to WLED's /upload, the way its file editor sends it. nullptr if
+// WLED took it, else why not, for the page.
+const char *sendToWled(const char *name, const char *data) {
+    int code = postToWled("/upload", "data", name, "application/json", reinterpret_cast<const uint8_t *>(data),
+                          static_cast<int>(strlen(data)), 8000);
     switch (code) {
     case 200: return nullptr;
     case 401: return "WLED asks for its settings PIN: remove the PIN in WLED (Config, Security) and send again.";
     case 403: return "WLED refused the files.";
-    case -1: return "WLED did not answer.";
+    case kNotSent:
+    case kNoAnswer: return "WLED did not answer.";
     default: return "WLED did not take the files.";
     }
 }
 
-// Joins WLED's access point on the station side (with the cockpit's own one
-// up, on the same channel: it was opened there), sends both files, leaves.
+// The beginning of WLED's /json/info: its version and build.
+bool readWledInfo(WledVersion::Info &info) {
+    char url[48], body[768];
+    snprintf(url, sizeof(url), "http://%s/json/info", WiFi.gatewayIP().toString().c_str());
+    for (int attempt = 0; attempt < 3; attempt++) { // WLED answers 503 while it is busy with another request
+        if (attempt) vTaskDelay(pdMS_TO_TICKS(500));
+        esp_http_client_config_t c = {};
+        c.url = url;
+        c.timeout_ms = 5000;
+        esp_http_client_handle_t h = esp_http_client_init(&c);
+        int got = 0;
+        if (esp_http_client_open(h, 0) == ESP_OK && esp_http_client_fetch_headers(h) >= 0 &&
+            esp_http_client_get_status_code(h) == 200) {
+            got = esp_http_client_read_response(h, body, sizeof(body) - 1);
+        }
+        esp_http_client_close(h);
+        esp_http_client_cleanup(h);
+        body[got > 0 ? got : 0] = '\0';
+        if (WledVersion::parse(body, info)) return true;
+    }
+    return false;
+}
+
+// Joins WLED's access point on the station side (on channel `ch`, 0: any) and
+// asks WLED for its version while there. nullptr once joined, whatever came of
+// the question (g_wled is empty if it was not answered); else why not.
+const char *joinWled(int ch) {
+    g_wledAsked = true;
+    g_wled = WledVersion::Info{};
+    g_wledError[0] = '\0';
+
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(false);
+    if (!g_hotspot) WiFi.mode(WIFI_STA);
+    WiFi.begin(g_wledSsid, g_wledPass[0] ? g_wledPass : nullptr, ch);
+    uint32_t start = millis();
+    while (WiFi.status() != WL_CONNECTED) {
+        const char *err = nullptr;
+        if (stopping()) err = "Maintenance closed first.";
+        else if (millis() - start >= MAINT_WLED_JOIN_TIMEOUT_MS)
+            err = "Could not join WLED's network: check its name and password below.";
+        if (err) {
+            copy(g_wledError, sizeof(g_wledError), err);
+            return err;
+        }
+        serve();
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    if (!readWledInfo(g_wled)) {
+        copy(g_wledError, sizeof(g_wledError), "WLED did not say which version it runs.");
+        return nullptr;
+    }
+    Serial.printf("[maint] WLED is on %s (%s)\n", g_wled.version, g_wled.release);
+    Preferences p;
+    p.begin(kNs, false);
+    if (strcmp(g_wledVer, g_wled.version) != 0) {
+        copy(g_wledVer, sizeof(g_wledVer), g_wled.version);
+        p.putString("wled_ver", g_wledVer);
+    }
+    if (g_wledTry[0] && WledVersion::compare(g_wledVer, g_wledTry) >= 0) { // it took
+        g_wledTry[0] = '\0';
+        p.remove("wled_try");
+    }
+    p.end();
+    return nullptr;
+}
+
+void leaveWled() { WiFi.disconnect(false, true); }
+
+// Joins WLED's access point (with the cockpit's own one up, on the same
+// channel: it was opened there), sends both files, leaves.
 void syncLeds() {
     g_ledState = LedState::Syncing;
     g_ledError[0] = '\0';
@@ -796,26 +929,10 @@ void syncLeds() {
     const char *err = nullptr;
     int ch = AmbientLink::channel();
     if (ch <= 0) err = "WLED has not been seen since the cockpit started: is it on?";
-    if (!err) {
-        WiFi.persistent(false);
-        WiFi.setAutoReconnect(false);
-        if (!g_hotspot) WiFi.mode(WIFI_STA);
-        WiFi.begin(g_wledSsid, g_wledPass[0] ? g_wledPass : nullptr, ch);
-        uint32_t start = millis();
-        while (WiFi.status() != WL_CONNECTED && !err) {
-            if (stopping()) err = "Maintenance closed first.";
-            else if (millis() - start >= MAINT_WLED_JOIN_TIMEOUT_MS)
-                err = "Could not join WLED's network: check its name and password below.";
-            serve();
-            vTaskDelay(pdMS_TO_TICKS(50));
-        }
-    }
-    if (!err) {
-        String host = WiFi.gatewayIP().toString();
-        err = sendToWled(host.c_str(), "/presets.json", AmbientWledFiles::kPresets);
-        if (!err) err = sendToWled(host.c_str(), "/remote.json", AmbientWledFiles::kRemote);
-    }
-    WiFi.disconnect(false, true);
+    if (!err) err = joinWled(ch);
+    if (!err) err = sendToWled("/presets.json", AmbientWledFiles::kPresets);
+    if (!err) err = sendToWled("/remote.json", AmbientWledFiles::kRemote);
+    leaveWled();
 
     if (err) {
         g_ledState = LedState::Failed;
@@ -832,6 +949,166 @@ void syncLeds() {
     p.end();
     setNote(Note::LedsSynced);
     Serial.println("[maint] WLED has the scenes");
+}
+
+// WLED's new version, from its GitHub release into RAM (PSRAM), checked against
+// the file scripts/pin_wled.py saw. nullptr if it could not be had; the caller
+// frees it.
+uint8_t *downloadWled(const AmbientWledFirmware::Build &build) {
+    logHeap("downloading WLED");
+    int size = static_cast<int>(build.size);
+    uint8_t *image = static_cast<uint8_t *>(ps_malloc(build.size));
+    if (!image) {
+        Serial.println("[maint] WLED download: no memory");
+        return nullptr;
+    }
+    char url[192];
+    snprintf(url, sizeof(url), "https://github.com/%s/releases/download/v%s/WLED_%s_%s.bin", AmbientWledFirmware::kRepo,
+             AmbientWledFirmware::kVersion, AmbientWledFirmware::kVersion, build.release);
+    esp_http_client_config_t c = httpConfig(url);
+    esp_http_client_handle_t h = esp_http_client_init(&c);
+
+    // GitHub redirects to its asset store: followed by hand, as esp_https_ota does.
+    esp_err_t err = ESP_FAIL;
+    int code = 0;
+    for (int hop = 0; hop < 5; hop++) {
+        err = esp_http_client_open(h, 0);
+        if (err != ESP_OK) break;
+        if (esp_http_client_fetch_headers(h) < 0) {
+            err = ESP_FAIL;
+            break;
+        }
+        code = esp_http_client_get_status_code(h);
+        if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) break;
+        err = esp_http_client_set_redirection(h);
+        if (err != ESP_OK) break;
+        char rest[128];
+        while (esp_http_client_read(h, rest, sizeof(rest)) > 0) {}
+    }
+
+    int got = 0;
+    if (err == ESP_OK && code == 200) {
+        while (got < size && !stopping()) {
+            int n = esp_http_client_read(h, reinterpret_cast<char *>(image) + got, size - got < 4096 ? size - got : 4096);
+            if (n <= 0) break;
+            got += n;
+            setProgress(static_cast<int>(got * 50LL / size)); // the first half: the other is sending it on
+        }
+    }
+    esp_http_client_close(h);
+    esp_http_client_cleanup(h);
+
+    uint8_t sha[32] = {};
+    if (got == size) mbedtls_sha256(image, build.size, sha, 0);
+    if (got != size || memcmp(sha, build.sha256, sizeof(sha)) != 0) {
+        Serial.printf("[maint] WLED download: %s, HTTP %d, %d of %d bytes%s\n", esp_err_to_name(err), code, got, size,
+                      got == size ? ", not the expected file" : "");
+        free(image);
+        return nullptr;
+    }
+    return image;
+}
+
+// Sent: WLED restarts into its new version. Waits until it says so (nullptr),
+// or gives up and says how it was left.
+const char *awaitWled() {
+    setProgress(100);
+    uint32_t start = millis();
+    bool seen = false; // it answered, still on the old version
+    do {
+        leaveWled();
+        for (int i = 0; i < 50 && !stopping(); i++) vTaskDelay(pdMS_TO_TICKS(100)); // booting, or about to
+        if (stopping()) return "Maintenance closed before WLED came back: open it again to see how it went.";
+        if (joinWled(0)) continue; // on any channel: it may come back on another
+        if (g_wled.version[0]) {
+            if (wledCurrent()) return nullptr;
+            seen = true;
+        }
+    } while (millis() - start < MAINT_WLED_RESTART_TIMEOUT_MS);
+    return seen ? "WLED took the new version but is still on the old one."
+                : "WLED has not come back after the update. Give it a minute, then turn it off and on again.";
+}
+
+bool join(); // the saved network, below
+
+// The WLED side of an update check, with the saved network joined. False if
+// that network could not be joined again after leaving it for WLED's.
+bool updateWled() {
+    if (!g_wledAsked || wledCurrent()) return true;
+    const AmbientWledFirmware::Build *build = nullptr;
+    if (!g_wledError[0]) build = WledVersion::updateFor(g_wled, g_wledError, sizeof(g_wledError));
+    if (build && strcmp(g_wledTry, AmbientWledFirmware::kVersion) == 0) {
+        snprintf(g_wledError, sizeof(g_wledError),
+                 "WLED was given %s and went back to %s by itself: not tried again. Update it from its own page or by cable.",
+                 g_wledTry, g_wled.version);
+        build = nullptr;
+    }
+    if (!build) {
+        Serial.printf("[maint] WLED not updated: %s\n", g_wledError);
+        setNote(Note::WledNotUpdated);
+        return true;
+    }
+
+    Serial.printf("[maint] updating WLED: %s -> %s (%s)\n", g_wled.version, AmbientWledFirmware::kVersion, build->release);
+    edit([&](Status &s) {
+        snprintf(s.newBuild, sizeof(s.newBuild), "%s  \xE2\x86\x92  %s", g_wled.version, AmbientWledFirmware::kVersion);
+        s.progressPct = 0;
+        s.phase = Phase::UpdatingWled;
+    });
+    uint8_t *image = downloadWled(*build);
+    if (!image) {
+        if (stopping()) return true;
+        copy(g_wledError, sizeof(g_wledError), "WLED's new version could not be downloaded: nothing changed.");
+        setNote(Note::WledNotUpdated);
+        return true;
+    }
+
+    // From here WLED is seen through: closing maintenance does not cut the
+    // sending short, only the wait for WLED's restart.
+    WiFi.disconnect(false, true);
+    vTaskDelay(pdMS_TO_TICKS(200));
+    const char *err = joinWled(AmbientLink::channel());
+    if (!err && !g_wled.version[0]) err = "WLED stopped answering before the update: nothing changed.";
+    if (!err) {
+        char name[64];
+        snprintf(name, sizeof(name), "WLED_%s_%s.bin", AmbientWledFirmware::kVersion, build->release);
+        int code = postToWled("/update", "update", name, "application/octet-stream", image, static_cast<int>(build->size),
+                              20000, [](int pct) { setProgress(50 + pct / 2); });
+        if (code == 200) {
+            copy(g_wledTry, sizeof(g_wledTry), AmbientWledFirmware::kVersion);
+            Preferences p;
+            p.begin(kNs, false);
+            p.putString("wled_try", g_wledTry);
+            p.end();
+        }
+        switch (code) {
+        case 200:
+        case kNoAnswer: // it may have restarted before its answer was out: its version tells
+            err = awaitWled();
+            // It booted into its welcome and the default scene, at its own brightness.
+            AmbientControl::wledRestarted();
+            break;
+        case 401:
+            err = "WLED does not take updates: remove its settings PIN and its OTA lock (Config, Security & Updates).";
+            break;
+        case kNotSent:
+            err = "The connection to WLED broke off half way: it stays on the version it had. If it keeps happening, "
+                  "check that WLED has no settings PIN and no OTA lock (Config, Security & Updates).";
+            break;
+        default: err = "WLED refused the new version."; break;
+        }
+    }
+    free(image);
+    leaveWled();
+    if (stopping()) return true;
+
+    // join() says so on the screen, and leaves the note alone.
+    if (err) {
+        copy(g_wledError, sizeof(g_wledError), err);
+        Serial.printf("[maint] WLED not updated: %s\n", err);
+    }
+    setNote(err ? Note::WledNotUpdated : Note::WledUpdated);
+    return join();
 }
 
 // --- network -----------------------------------------------------------------
@@ -893,8 +1170,9 @@ void closeNetwork() {
     WiFi.mode(WIFI_STA);
 }
 
-// One pass: join or open the hotspot, check, serve until closed. True if the
-// page asked to start over (a new network saved).
+// One pass: join or open the hotspot, check, serve until closed. True to start
+// over: a new network saved, WLED to be asked for its version, or the saved
+// network lost on the way back from it.
 bool session() {
     edit([&](Status &s) {
         s = Status{};
@@ -902,20 +1180,30 @@ bool session() {
     });
     // Back from an update that brought other scenes: first those, while the
     // radio is free. Otherwise (and after a failure) only from the page.
+    g_wledAsked = false;
+    g_wledError[0] = '\0';
     if (g_firstSession && g_reopen && !ledsInSync() && AmbientLink::channel() > 0) syncLeds();
+    if (stopping()) return false;
+    // Is WLED due an update as well? Not known to be on the right version, it
+    // is asked now: its network and the saved one cannot be joined together.
+    if (g_ssid[0] && !g_wledAsked && !wledCurrent() && AmbientLink::channel() > 0) {
+        setPhase(Phase::CheckingWled);
+        joinWled(AmbientLink::channel());
+        leaveWled();
+    }
     if (stopping()) return false;
     bool joined = g_ssid[0] && join();
     if (stopping()) return false;
 
+    bool settled = true; // the cockpit itself has nothing to install
     if (joined) {
         if (g_firstSession && g_reopen) {
             // Back from a restart into a new build: that was the job.
             setNote(g_rolledBack ? Note::RolledBack : Note::Updated);
         } else {
-            checkForUpdate();
+            settled = checkForUpdate();
         }
         if (stopping()) return false;
-        setPhase(Phase::Online);
     } else {
         openHotspot();
         if (g_firstSession && g_reopen) {
@@ -930,6 +1218,14 @@ bool session() {
     // The network is up: whatever this build is, it can be updated again.
     confirmBuild();
 
+    if (joined) {
+        // Only now that this build is confirmed: a power cut while WLED is
+        // being updated must not count against it.
+        if (settled && !updateWled()) return true;
+        if (stopping()) return false;
+        setPhase(Phase::Online);
+    }
+
     g_server.begin();
     g_serving = true;
     touch();
@@ -939,6 +1235,8 @@ bool session() {
         if (req & kRestart) restartInto(""); // does not return
         if (req & kRejoin) return true;
         if ((req & kCheck) && !g_hotspot) {
+            // WLED due as well: start over, which asks it on the way back here.
+            if (!wledCurrent() && AmbientLink::channel() > 0) return true;
             checkForUpdate();
             if (!stopping()) setPhase(Phase::Online);
         }

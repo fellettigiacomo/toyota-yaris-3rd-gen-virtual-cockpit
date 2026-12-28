@@ -229,6 +229,7 @@
     <div class="row"><span class="muted">Installed</span><span class="value" id="build">–</span></div>
     <div class="status muted" id="note"><span class="dot"></span><span></span></div>
     <button id="checkBtn">Check for updates</button>
+    <div class="msg" id="checkMsg"></div>
     <p class="hint hidden" id="checkHint">Needs the internet: save your phone's hotspot below and the cockpit will join it.</p>
   </section>
 
@@ -246,6 +247,8 @@
   <section class="card">
     <h2>Ambient LEDs</h2>
     <div class="row"><span class="muted">WLED</span><span class="value" id="wledNet">–</span></div>
+    <div class="row"><span class="muted">WLED version</span><span class="value" id="wledVer">–</span></div>
+    <div class="status muted" id="wledNote"><span class="dot"></span><span></span></div>
     <div class="row"><span class="muted">Scenes in this build</span><span class="value" id="wledFiles">–</span></div>
     <div class="status muted" id="ledNote"><span class="dot"></span><span></span></div>
     <p class="small muted" style="margin-top:10px">After an update that changes the scenes, the cockpit gives
@@ -316,6 +319,8 @@ const NOTES = {
   network_not_found: ['amber', 'The saved network was not found'],
   leds_synced:       ['green', 'LED scenes sent to WLED'],
   led_sync_failed:   ['amber', 'The LED scenes could not be sent: see Ambient LEDs'],
+  wled_updated:      ['cyan',  'Up to date, WLED updated too'],
+  wled_not_updated:  ['amber', 'WLED could not be updated: see Ambient LEDs'],
 };
 
 const LEDS = {
@@ -323,6 +328,14 @@ const LEDS = {
   pending: ['amber', 'WLED does not have this build\'s scenes yet'],
   syncing: ['cyan',  'Sending the scenes to WLED…'],
   failed:  ['red',   'Not sent'],
+};
+
+// WLED's own version, against the one this build is made for.
+const WLED = {
+  current: ['green', 'WLED is up to date'],
+  due:     ['amber', 'Installed with the next update check that has internet'],
+  unknown: ['muted', 'Its version is read at the next update check'],
+  failed:  ['amber', 'Not updated'],
 };
 
 let prof = null;      // last /api/profiles
@@ -390,6 +403,10 @@ function render(s) {
   const L = s.leds;
   $('wledNet').textContent = L.ssid + (L.channel > 0 ? ' · channel ' + L.channel : ' · not seen');
   $('wledFiles').textContent = L.files;
+  const W = L.wled;
+  $('wledVer').textContent = W.state === 'current' ? W.installed : (W.installed || 'unknown') + ' → ' + W.wanted;
+  const [wc, wt] = WLED[W.state] || ['muted', ''];
+  status('wledNote', wc, W.state === 'failed' && W.error ? W.error : wt);
   const [lc, lt] = LEDS[L.state] || ['muted', ''];
   status('ledNote', lc, L.state === 'failed' && L.error ? L.error : lt);
   $('syncBtn').disabled = L.state === 'syncing' || L.channel <= 0;
@@ -697,7 +714,13 @@ $('wledNetBtn').onclick = async () => {
 
 $('checkBtn').onclick = async () => {
   $('checkBtn').disabled = true;
-  try { await api('/api/check', {}); } catch (e) { alert(e.message); }
+  // WLED due too: the cockpit goes over to its network, and this page with it.
+  const away = st && st.leds.wled.state !== 'current' && st.leds.channel > 0;
+  try {
+    await api('/api/check', {});
+    msg('checkMsg', away ? 'WLED is checked as well: the cockpit leaves this network meanwhile, up to a few minutes '
+      + 'if there is a new version. Its screen shows how it goes, and this page reconnects by itself.' : '', true);
+  } catch (e) { alert(e.message); }
 };
 
 $('wifiBtn').onclick = async () => {

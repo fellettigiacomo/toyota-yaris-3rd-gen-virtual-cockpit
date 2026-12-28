@@ -11,8 +11,11 @@ is one "button" code that WLED looks up in its `/remote.json`.
   (the firmware's scene table), `wled/presets.json` and `wled/remote.json`
   (WLED's), and `../lib/ambient/ambient_wled_files.h` (those two, built into
   the firmware). Re-run after every change.
+- `wled_firmware.json` — the WLED version the LEDs run, and
+  `../scripts/pin_wled.py`, which turns it into
+  `../lib/ambient/ambient_wled_firmware.h`.
 - `../src/maintenance.cpp` — sends both files to WLED after an update that
-  changes them, or when asked on its page (see below).
+  changes them, or when asked on its page, and updates WLED (see below).
 - `../lib/ambient/` — ESP-NOW link and scene/brightness logic.
 - `../src/ui/ambient_ui.cpp` — the LED screen; its design is in `design/`.
 
@@ -53,6 +56,38 @@ Backup presets) into the scene's `wled` in `scenes.json`.
 Every scene's preset leaves brightness out (no `bri`), so applying a scene
 never overrides the day/night level; `gen_ambient.py` refuses one that has it.
 
+## WLED version
+
+WLED is updated by the cockpit, together with the cockpit: whenever
+maintenance mode checks for updates and WLED was last seen on an older version
+than `wled_firmware.json` names. It asks WLED for its version on WLED's
+network, downloads the new one from WLED's GitHub release over the phone's
+hotspot, checks its SHA-256, sends it through WLED's `/update` and waits for
+WLED to come back on it: a couple of minutes, shown on the screen. Settings and
+presets stay. A newer version than the one named is left alone.
+
+It follows a named version, not WLED's latest, because the scenes depend on
+it (effect and palette numbers). To move to another:
+
+1. Change `version` in `wled_firmware.json` and run
+   `python3 firmware/scripts/pin_wled.py`.
+2. Try the scenes on it, then push: the cockpit installs its own update, and
+   WLED's right after.
+
+**WLED 0.x on a plain ESP32 has to be updated by cable, once.** Its bootloader
+stays as it is in an update over the air and may not start WLED 16. The
+cockpit refuses, and says so on its page. Back up configuration and presets in
+WLED (Config → Security & Updates), install 16 from
+[install.wled.me](https://install.wled.me) with a computer, and put them back.
+
+`builds` lists the boards, by the *Release* name on WLED's Info page, with the
+oldest version each may be updated from. WLED on any other board is left alone
+until it is added there.
+
+If something goes wrong: cut off half way, WLED stays on the version it had.
+One that took the new version and went back to the old one by itself is not
+updated again to that version. One that does not come back needs the cable.
+
 ## WLED setup
 
 1. **Welcome**: the welcome playlist (preset 20: the launch animation, then
@@ -68,7 +103,8 @@ never overrides the day/night level; `gen_ambient.py` refuses one that has it.
    scanning for it, and sends it the presets through it.
    In the car, leave the home network out of WiFi Setup: while WLED looks
    for it, it stops answering for a second or two at a time.
-4. **Security**: no settings PIN. With one, WLED refuses the cockpit's upload.
+4. **Security**: no settings PIN, and *Lock wireless (OTA) software update*
+   off. With either, WLED refuses the cockpit's uploads.
 5. **Presets**: open maintenance mode and press *Send scenes to WLED* on the
    page (by hand instead: upload `wled/presets.json` and `wled/remote.json` with WLED's
    file editor, `http://<wled>/edit`). Do not back up `cfg.json` into the

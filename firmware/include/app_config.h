@@ -94,6 +94,7 @@ constexpr uint32_t MAINT_IDLE_CLOSE_DOORS_MS = 3 * 60 * 60 * 1000; // ... once t
 // with this password until another is set on the page (WLED's own default).
 constexpr const char *MAINT_WLED_DEFAULT_PASS = "wled1234";
 constexpr uint32_t MAINT_WLED_JOIN_TIMEOUT_MS = 10000;
+constexpr uint32_t MAINT_WLED_RESTART_TIMEOUT_MS = 90000; // updated: until it answers again, on the new version
 // Mostly waiting on the network: below everything that matters on core 1.
 // The stack is for TLS (the GitHub download) and the web server together.
 constexpr int TASK_PRIO_MAINT = 2;

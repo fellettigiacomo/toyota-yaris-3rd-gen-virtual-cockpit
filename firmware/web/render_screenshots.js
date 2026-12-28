@@ -13,7 +13,8 @@ const base = {
   newBuild: '', address: '172.20.10.3', saved: 'iPhone di Giacomo',
   hotspot: { ssid: 'YARIS-COCKPIT', password: 'K7MQ2XPR' },
   repo: 'fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit', rssi: -52, own: false,
-  leds: { state: 'synced', error: '', ssid: 'YARIS', password: 'wled1234', channel: 6, files: 'ab923a23' },
+  leds: { state: 'synced', error: '', ssid: 'YARIS', password: 'wled1234', channel: 6, files: 'ab923a23',
+    wled: { state: 'current', error: '', installed: '16.1.0', wanted: '16.1.0' } },
 };
 // The scene table as the firmware has it (lib/ambient/ambient_scenes.h).
 const scenes = [
@@ -68,7 +69,7 @@ async function shot(browser, name, status, extra, profs = profiles) {
   });
   await shot(browser, 'hotspot', {
     ...base, phase: 'hotspot', own: true, note: 'network_not_found', address: '192.168.4.1', rssi: 0,
-    leds: { ...base.leds, state: 'failed', error: "Could not join WLED's network: check its name and password below." },
+    leds: { ...base.leds, wled: { ...base.leds.wled, state: 'due', installed: '16.0.1' } },
   }, async (p) => { await p.click('#scanBtn'); await p.waitForTimeout(400); }, noProfiles);
   await shot(browser, 'downloading', { ...base, phase: 'downloading', note: '', progress: 48, newBuild: '#58 e4f5a6b' });
   await browser.close();

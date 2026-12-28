@@ -30,6 +30,15 @@
 // file editor does; WLED takes them without a restart. Otherwise they are
 // only sent from the page.
 //
+// WLED itself is kept on one release (ambient/wled_firmware.json), as part of
+// the update check: each time maintenance joins the saved network, or the
+// page asks. A WLED last seen on an older version is first asked for it, on
+// its own network; then, the cockpit having nothing of its own to install,
+// its new version is downloaded from WLED's GitHub release into RAM, sent
+// through WLED's /update, as its update page does, and WLED is asked again
+// once it has restarted. WLED writes it to its other app slot: cut off half
+// way, it stays on the version it had. It keeps its settings and presets.
+//
 // Rollback: a new build only counts as good once it has booted and brought
 // the network up (step 2 or 3 reached), or -- if maintenance could not
 // reopen, the car being on the move -- once its UI has run for two minutes.
@@ -50,6 +59,9 @@ enum class Phase : uint8_t {
     Online,      // on the saved network: page at http://<address>
     Hotspot,     // own access point: page at http://192.168.4.1
     SyncingLeds, // sending the scenes to WLED
+    CheckingWled, // asking WLED for its version
+    UpdatingWled, // a new WLED: down from GitHub, then on to WLED (progressPct;
+                  // at 100 WLED is restarting)
 };
 
 // What the last step came to, shown under the address.
@@ -64,6 +76,8 @@ enum class Note : uint8_t {
     NetworkNotFound, // Hotspot: the saved network did not answer
     LedsSynced,      // WLED has this build's scenes now
     LedSyncFailed,   // ... and could not be given them: the page says why
+    WledUpdated,     // WLED runs the version it should now
+    WledNotUpdated,  // ... and does not, though it is due: the page says why
 };
 
 struct Status {
@@ -73,7 +87,7 @@ struct Status {
     char network[33] = {};  // Connecting/Online: the saved network; Hotspot: the cockpit's own
     char password[65] = {}; // Hotspot: the cockpit's own network's password
     char address[16] = {};  // where the page is
-    char newBuild[24] = {}; // Downloading: the build on its way
+    char newBuild[56] = {}; // Downloading: the build on its way; UpdatingWled: "<old> -> <new>"
 };
 
 // Reads the settings; called once at boot, before anything else here.

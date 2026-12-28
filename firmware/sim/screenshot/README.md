@@ -51,6 +51,9 @@ it is to actually drive the distance.
 | `20_welcome_switch.png` | Upper phone button held: the second profile, on the energy-flow screen, Latin-1 name |
 | `21_welcome_long_name.png` | The third: 16 characters, the most a name can have, still on one line (a wider one puts "Welcome," above it) |
 | `22_no_profiles.png` | The button held with no profiles made |
+| `23_maint_updating_wled.png` | The cockpit up to date, WLED not: its new version on the way |
+| `24_maint_wled_restarting.png` | WLED has it, and is restarting |
+| `25_maint_wled_updated.png` | Back on the hotspot, WLED on the new version |
 
 ## Notes on the scenes
 

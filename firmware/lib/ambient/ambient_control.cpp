@@ -3,6 +3,7 @@
 #include "ambient_scenes.h"
 
 #include <Arduino.h>
+#include <atomic>
 
 namespace AmbientControl {
 
@@ -22,7 +23,8 @@ uint32_t g_lightsChangedMs = 0;
 bool g_night = false;     // debounced target
 bool g_briSent = false;   // a level has been sent since boot (WLED boots at its own, not ours)
 bool g_nightSent = false; // the last level sent
-uint32_t g_bootMs = 0;
+uint32_t g_bootMs = 0;    // ours, or WLED's if it has restarted since
+std::atomic<bool> g_wledRestarted{false};
 
 } // namespace
 
@@ -33,6 +35,15 @@ void begin() {
 
 void tick() {
     uint32_t now = millis();
+
+    if (g_wledRestarted.exchange(false)) {
+        // As after our own boot: WLED ends its welcome on the default scene.
+        g_bootMs = now;
+        g_briSent = false;
+        g_sceneSent = false;
+        g_sceneDirty = g_scene != AmbientScenes::kDefault;
+        g_sceneChangedMs = now;
+    }
 
     // Not over WLED's welcome either: a profile's scene picked at boot waits
     // for it to play out.
@@ -73,6 +84,8 @@ void setHeadlights(bool on) {
 }
 
 bool night() { return g_night; }
+
+void wledRestarted() { g_wledRestarted = true; }
 
 void farewell() {
     g_sceneSent = true;

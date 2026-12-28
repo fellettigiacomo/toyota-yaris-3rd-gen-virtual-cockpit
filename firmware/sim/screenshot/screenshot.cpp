@@ -406,7 +406,7 @@ void sceneGMeter() {
     dump("04_gmeter");
 }
 
-// --- 11-17 maintenance ---------------------------------------------------------
+// --- 11-17, 23-25 maintenance ---------------------------------------------------------
 // Opened the way the driver does, holding the lower phone button at a
 // standstill; each state is then set on the stand-in (../maintenance_sim.cpp),
 // whose screen is the real one.
@@ -437,7 +437,7 @@ void sceneMaintenance() {
     using Maintenance::Note;
     using Maintenance::Phase;
     using SteeringButtons::Event;
-    std::printf("11-17 maintenance\n");
+    std::printf("11-17, 23-25 maintenance\n");
     g_carOn = true;
     g_state.speed_kph = 0.0f;
     gotoScreen(0);
@@ -477,6 +477,19 @@ void sceneMaintenance() {
     // Back from an update that brought other LED scenes: sent first thing.
     s = maintStatus(Phase::SyncingLeds);
     maintFrame(s, "17_maint_syncing_leds");
+
+    // The cockpit up to date, WLED not: its new version on the way.
+    s = maintStatus(Phase::UpdatingWled);
+    setText(s.newBuild, sizeof(s.newBuild), "16.0.1  \xE2\x86\x92  16.1.0");
+    s.progressPct = 63;
+    maintFrame(s, "23_maint_updating_wled");
+    s.progressPct = 100;
+    maintFrame(s, "24_maint_wled_restarting");
+
+    s = maintStatus(Phase::Online, Note::WledUpdated);
+    setText(s.network, sizeof(s.network), "iPhone di Giacomo");
+    setText(s.address, sizeof(s.address), "172.20.10.3");
+    maintFrame(s, "25_maint_wled_updated");
 
     press(Event::HookDownLong, 300); // closed again
 }

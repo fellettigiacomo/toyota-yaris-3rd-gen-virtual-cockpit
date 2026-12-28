@@ -1,0 +1,7 @@
+{
+  "repo": "wled/WLED",
+  "version": "16.1.0",
+  "builds": {
+    "ESP32": { "from": "16.0.0" }
+  }
+}

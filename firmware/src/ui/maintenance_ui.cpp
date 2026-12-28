@@ -1,4 +1,5 @@
 #include "maintenance_ui.h"
+#include "ambient_wled_firmware.h"
 #include "colors.h"
 #include "fonts/fonts.h"
 
@@ -183,6 +184,14 @@ bool noteLook(const Maintenance::Status &s, NoteLook &look) {
         look.color = kAmber;
         snprintf(look.text, sizeof(look.text), "LED SCENES NOT SENT \xC2\xB7 SEE THE PAGE");
         return true;
+    case Note::WledUpdated:
+        look.color = Colors::kAccentCyan;
+        snprintf(look.text, sizeof(look.text), "WLED UPDATED TO %s", AmbientWledFirmware::kVersion);
+        return true;
+    case Note::WledNotUpdated:
+        look.color = kAmber;
+        snprintf(look.text, sizeof(look.text), "WLED NOT UPDATED \xC2\xB7 SEE THE PAGE");
+        return true;
     }
     return false;
 }
@@ -258,6 +267,19 @@ void layoutWorking(const Maintenance::Status &s) {
         big = "SYNCING LEDS";
         snprintf(line, sizeof(line), "Sending the scenes to WLED");
         break;
+    case Phase::CheckingWled:
+        big = "CHECKING";
+        snprintf(line, sizeof(line), "Asking WLED for its version");
+        break;
+    case Phase::UpdatingWled:
+        big = "UPDATING LEDS";
+        if (s.progressPct < 100) {
+            snprintf(line, sizeof(line), "WLED  %s", s.newBuild);
+            progress = true;
+        } else {
+            snprintf(line, sizeof(line), "WLED is restarting \xC2\xB7 up to a minute and a half");
+        }
+        break;
     case Phase::Online:
     case Phase::Hotspot: break; // not this layout
     }
@@ -267,7 +289,8 @@ void layoutWorking(const Maintenance::Status &s) {
 
     // While something is being written the car must stay on: say so where
     // the exit hint usually is.
-    bool writing = s.phase == Phase::Downloading || s.phase == Phase::Uploading || s.phase == Phase::Restarting;
+    bool writing = s.phase == Phase::Downloading || s.phase == Phase::Uploading || s.phase == Phase::Restarting ||
+                   s.phase == Phase::UpdatingWled;
     setText(g_hint, writing ? "KEEP THE CAR ON" : "HOLD \xE2\x86\x93 TO EXIT");
     lv_obj_set_style_text_color(g_hint, writing ? kAmber : Colors::kText, 0);
 

@@ -18,7 +18,8 @@
 // its own brightness, so the current level is always sent once, as soon as
 // the first kWelcomeMs (WLED's welcome animation) are over.
 //
-// Call tick() regularly (every UI update is fine), from one task.
+// Call tick() regularly (every UI update is fine), from one task, the only one
+// to call anything here but wledRestarted().
 namespace AmbientControl {
 
 void begin();
@@ -33,5 +34,9 @@ void setHeadlights(bool on); // raw signal; debounced here
 bool night();                // night brightness requested
 
 void farewell();             // car switched off: WLED's goodbye playlist
+
+// WLED has restarted on its own (updated by maintenance mode): the scene and
+// the brightness are sent again once its welcome has played out. From any task.
+void wledRestarted();
 
 } // namespace AmbientControl
