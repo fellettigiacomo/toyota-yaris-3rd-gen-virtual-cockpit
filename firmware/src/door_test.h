@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
-// TEMPORARY: does the car lock and unlock on a CAN diagnostic command, awake
-// and asleep? Driven from the "Door lock test" card of the maintenance page;
+// TEMPORARY: does the car lock and unlock on a CAN frame of ours, awake and
+// asleep? Driven from the "Door lock test" card of the maintenance page;
 // what it is for and how to run it: re/docs/door_lock_test.md.
 //
 // This is the only code in the cockpit that transmits on the car's bus. It
@@ -18,10 +18,14 @@
 namespace DoorTest {
 
 enum class Command : uint8_t {
-    Lock,    // then the hazards, once
-    Unlock,  // then twice
-    Hazards, // alone, each way there is to flash them
+    Lock, // by the body ECU's diagnostics
+    Unlock,
+    RemoteLock, // by the frame the remote's press makes on the bus
+    RemoteUnlock,
 };
+
+constexpr Command kCommands[] = {Command::Lock, Command::Unlock, Command::RemoteLock, Command::RemoteUnlock};
+const char *name(Command command); // as the page and the log have it
 
 enum class Activity : uint8_t {
     Idle,
@@ -45,7 +49,7 @@ struct Snapshot {
 // --- maintenance mode's side (its own task) ----------------------------------
 
 void open();  // maintenance opened: start listening
-void close(); // ... closed: drops whatever is armed or being sent (lights off first)
+void close(); // ... closed: drops whatever is armed or being sent (the remote released first)
 
 // Sends now (afterS = 0), or once the bus has been silent for afterS seconds.
 // nullptr if taken, else why not, for the page.

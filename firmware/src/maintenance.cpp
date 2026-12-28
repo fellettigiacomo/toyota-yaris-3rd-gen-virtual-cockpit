@@ -60,6 +60,7 @@ char g_wledSsid[33] = {};
 char g_wledPass[65] = {};
 char g_wledHash[16] = {};
 
+bool g_doorsUsed = false;  // the door lock test has been open on a page since the start
 bool g_reopen = false;     // this boot came from an update or an upload
 bool g_rolledBack = false; // ... and the bootloader went back to the old build
 bool g_firstSession = true;
@@ -426,6 +427,7 @@ void handleProfileDelete() {
 // The door lock test (door_test.h): its state, and the log from `from` on.
 void handleDoors() {
     touch();
+    g_doorsUsed = true;
     constexpr size_t kChunk = 4096;
     char *buf = static_cast<char *>(ps_malloc(kChunk + 1));
     if (!buf) return sendError(500, "Out of memory.");
@@ -436,12 +438,9 @@ void handleDoors() {
     const char *activity = d.activity == DoorTest::Activity::Armed     ? "armed"
                            : d.activity == DoorTest::Activity::Sending ? "sending"
                                                                        : "idle";
-    const char *command = d.command == DoorTest::Command::Lock     ? "lock"
-                          : d.command == DoorTest::Command::Unlock ? "unlock"
-                                                                   : "hazards";
     String j = "{";
     j += "\"activity\":" + jsonString(activity);
-    j += ",\"command\":" + jsonString(command);
+    j += ",\"command\":" + jsonString(DoorTest::name(d.command));
     j += ",\"sending\":" + jsonString(d.sending);
     j += ",\"armedFor\":" + String(d.armedForS);
     j += ",\"heard\":" + String(d.heard ? "true" : "false");
@@ -465,13 +464,13 @@ void handleDoorsCommand() {
         DoorTest::cancel();
         return sendOk();
     }
-    DoorTest::Command command;
-    if (cmd == "lock") command = DoorTest::Command::Lock;
-    else if (cmd == "unlock") command = DoorTest::Command::Unlock;
-    else if (cmd == "hazards") command = DoorTest::Command::Hazards;
-    else return sendError(400, "No such command.");
+    const DoorTest::Command *command = nullptr;
+    for (const DoorTest::Command &c : DoorTest::kCommands) {
+        if (cmd == DoorTest::name(c)) command = &c;
+    }
+    if (!command) return sendError(400, "No such command.");
     int after = argInt("after", 0);
-    const char *err = after < 0 ? "Not a delay." : DoorTest::request(command, after);
+    const char *err = after < 0 ? "Not a delay." : DoorTest::request(*command, after);
     if (err) return sendError(409, err);
     sendOk();
 }
@@ -962,7 +961,9 @@ bool session() {
         }
         if (stopping()) return false;
         if (DoorTest::busy()) touch(); // an armed request may be half an hour away
-        if (millis() - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS) {
+        // During the door lock test the cockpit may be locked inside the car, with
+        // nobody to open maintenance again.
+        if (millis() - g_lastActivityMs >= (g_doorsUsed ? MAINT_IDLE_CLOSE_DOORS_MS : MAINT_IDLE_CLOSE_MS)) {
             Serial.println("[maint] idle: closing");
             g_stopReq = true;
             return false;
@@ -1030,6 +1031,7 @@ bool reopenAfterBoot() { return g_reopen; }
 void start() {
     if (!g_task || g_running) return;
     g_stopReq = false;
+    g_doorsUsed = false;
     g_requests = kNone;
     g_running = true;
     setPhase(Phase::Connecting); // at once, so the screen has something to show

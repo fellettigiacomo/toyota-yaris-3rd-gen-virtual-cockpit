@@ -203,14 +203,17 @@
     <button class="secondary" id="doorOpen" style="margin-top:0">Open the test</button>
     <div class="hidden" id="doorView">
       <p class="small muted">Sends the car a real lock or unlock command. Keep <b>a window open and the key in
-        your hand</b>. Only at a standstill, in P. The hazards flash once for locked, twice for
-        unlocked.</p>
+        your hand</b>. Only at a standstill, in P. The hazards should flash once for locked, twice
+        for unlocked.</p>
       <div class="row"><span class="muted">Car's bus</span><span class="value" id="doorBus">–</span></div>
       <div class="row"><span class="muted">Locks</span><span class="value" id="doorLocks">–</span></div>
       <div class="row"><span class="muted">Doors</span><span class="value" id="doorDoors">–</span></div>
       <div class="field"><span class="label">When</span><div class="choices" id="doorWhen" style="margin-top:6px"></div></div>
-      <div class="pair"><button id="doorLock">Lock</button><button id="doorUnlock">Unlock</button></div>
-      <button class="secondary" id="doorHazards">Hazards alone</button>
+      <div class="field"><span class="label">As the remote</span>
+        <div class="pair"><button id="doorRemoteLock">Lock</button><button id="doorRemoteUnlock">Unlock</button></div></div>
+      <div class="field"><span class="label">By diagnostics</span>
+        <div class="pair"><button class="secondary" id="doorLock">Lock</button>
+          <button class="secondary" id="doorUnlock">Unlock</button></div></div>
       <div class="status muted hidden" id="doorNote"><span class="dot"></span><span></span></div>
       <button class="danger hidden" id="doorCancel">Cancel</button>
       <div class="msg" id="doorMsg"></div>
@@ -582,7 +585,7 @@ let doorNext = 0;     // how far into the cockpit's log this page has read
 let doorText = '';
 let doorTimer = 0;
 
-const DOOR_BUTTONS = ['doorHazards', 'doorLock', 'doorUnlock'];
+const DOOR_BUTTONS = { doorRemoteLock: 'remote-lock', doorRemoteUnlock: 'remote-unlock', doorLock: 'lock', doorUnlock: 'unlock' };
 
 const span = (s) => s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
 
@@ -597,9 +600,9 @@ function renderDoors(d) {
 
   const idle = d.activity === 'idle';
   const allowed = idle && (d.parked || doorAfter > 0);
-  for (const id of DOOR_BUTTONS) $(id).disabled = !allowed;
+  for (const id in DOOR_BUTTONS) $(id).disabled = !allowed;
   $('doorCancel').classList.toggle('hidden', d.activity !== 'armed');
-  if (d.activity === 'sending') status('doorNote', 'cyan', d.command === 'hazards' ? 'Do the hazards blink? ' + d.sending : 'Sending: ' + d.sending);
+  if (d.activity === 'sending') status('doorNote', 'cyan', 'Sending: ' + d.sending);
   else if (d.activity === 'armed') {
     status('doorNote', 'amber', d.awake ? 'Armed: ' + d.command + ', waiting for the bus to fall asleep'
       : 'Armed: ' + d.command + ' in ' + span(Math.max(0, d.armedFor - d.stateFor)));
@@ -629,9 +632,9 @@ async function pollDoors() {
 }
 
 async function sendDoor(command) {
-  if (command === 'unlock' && !doorAfter && !confirm('Unlock the car now?')) return;
+  if (command.endsWith('unlock') && !doorAfter && !confirm('Unlock the car now?')) return;
   msg('doorMsg', '');
-  for (const id of DOOR_BUTTONS) $(id).disabled = true;
+  for (const id in DOOR_BUTTONS) $(id).disabled = true;
   try { await api('/api/doors', { command, after: doorAfter }); } catch (e) { msg('doorMsg', e.message); }
   clearTimeout(doorTimer);
   doorTimer = setTimeout(pollDoors, 300);
@@ -643,9 +646,7 @@ $('doorOpen').onclick = () => {
   choices($('doorWhen'), DOOR_WHEN, doorAfter, (v) => { doorAfter = v; });
   pollDoors();
 };
-$('doorHazards').onclick = () => sendDoor('hazards');
-$('doorLock').onclick = () => sendDoor('lock');
-$('doorUnlock').onclick = () => sendDoor('unlock');
+for (const id in DOOR_BUTTONS) $(id).onclick = () => sendDoor(DOOR_BUTTONS[id]);
 $('doorCancel').onclick = () => sendDoor('cancel');
 
 // No clipboard API here: browsers keep it for https pages.

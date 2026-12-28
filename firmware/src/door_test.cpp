@@ -28,10 +28,11 @@ constexpr uint8_t kSidPositiveOffset = 0x40;
 constexpr uint8_t kNrcResponsePending = 0x78;
 
 enum class Kind : uint8_t {
+    Read,    // moves nothing
     Locks,
-    On,  // lights; in a list of ops always followed by its Off
-    Off, // the only one sent whatever the car is doing
-    Event, // an ordinary frame, another ECU's: nobody answers
+    Event,   // an ordinary frame, another ECU's: nobody answers
+    Press,   // same; in a list of ops always followed by its Release
+    Release, // the only one sent whatever the car is doing
 };
 
 struct Request {
@@ -42,28 +43,36 @@ struct Request {
 };
 
 // Input/output control of local ID 0x11; byte 5 picks the action. Confirmed on
-// this car on 2026-12-27: 0x80 locks, 0x40 unlocks.
+// this car on 2026-12-27: 0x80 locks, 0x40 unlocks. But not after a lock by the
+// remote: then "unlock" is answered (40 03 70 11 00 instead of 40 02 70 11), and
+// nothing moves, until the remote itself unlocks.
 constexpr Request kLock = {
     "lock (0x80)", Kind::Locks, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x11, 0x00, 0x80, 0x00, 0x00}};
 constexpr Request kUnlock = {
     "unlock (0x40)", Kind::Locks, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x11, 0x00, 0x40, 0x00, 0x00}};
 
-// The turn signal relays, right 0x20 and left 0x10. Seen to work on 2026-12-28,
-// though the ECU does not list these two bits among those it has; refused with
-// length 06. By itself the ECU is said to drop a control after 5 s.
-constexpr Request kTurnOn = {
-    "turn signals on", Kind::On, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x15, 0x00, 0x00, 0x30, 0x00}};
-constexpr Request kTurnOff = {
-    "turn signals off", Kind::Off, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x15, 0x00, 0x00, 0x00, 0x00}};
-// What the smart key ECU says when the remote is pressed, on other Toyotas
-// (opendbc, CERTIFICATION_ECU): "feedback light" bits for locked and unlocked.
-// This car sends the same frame once a second, with nothing but the 19 in it;
-// byte 1, 0x80, is how all of these say "just changed". On 2026-12-28, car on
-// and the driver's door open, "unlock" flashed the hazards and "lock" did not.
-constexpr Request kRemoteLock = {
-    "remote's message, lock", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20}};
-constexpr Request kRemoteUnlock = {
-    "remote's message, unlock", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40}};
+// The remote. Whoever receives it on this car (0x631 is in none of the logs of
+// the car on) says so with byte 3: 02 lock, 04 unlock, back to 00 after 0.3 to
+// 0.5 s; the locks move 10 ms after the first. Bits 3 and 4 of byte 5 count the
+// presses, so that two in a row can be told apart: see g_presses. Seen five
+// times on 2026-12-28; sending it is what is being tried.
+constexpr uint32_t kIdRemote = 0x631;
+constexpr Request kPressLock = {
+    "remote: lock pressed", Kind::Press, kIdRemote, {0x18, 0x80, 0x53, 0x02, 0x00, 0x02, 0x00, 0x00}};
+constexpr Request kPressUnlock = {
+    "remote: unlock pressed", Kind::Press, kIdRemote, {0x18, 0x80, 0x53, 0x04, 0x00, 0x02, 0x00, 0x00}};
+constexpr Request kReleased = {
+    "remote: released", Kind::Release, kIdRemote, {0x18, 0x80, 0x53, 0x00, 0x00, 0x02, 0x00, 0x00}};
+// Which local IDs can be controlled: answered awake, so good for waking up.
+constexpr Request kAwake = {"wake up", Kind::Read, 0x750, {kEcuBody, 0x02, kSidIoControl, 0x00, 0x00, 0x00, 0x00, 0x00}};
+
+// The hazards, once for locked and twice for unlocked: the frame that follows
+// the remote's on this bus. Sent alone it flashes them too, with the car off;
+// the relays (local ID 0x15) do so only with the car on.
+constexpr Request kFlashLocked = {
+    "hazards, locked", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20}};
+constexpr Request kFlashUnlocked = {
+    "hazards, unlocked", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40}};
 
 constexpr uint32_t kIdSpeed = 0x0B4;
 constexpr uint32_t kIdGear = 0x127;
@@ -82,12 +91,11 @@ constexpr int64_t kReplyTimeoutUs = 700 * kMs;
 constexpr int64_t kRetryPauseUs = 200 * kMs;
 constexpr int64_t kWatchUs = 2 * kSec; // for 0x638 (1 Hz) to report the outcome
 constexpr int64_t kPublishUs = 200 * kMs;
-constexpr int64_t kFlashUs = 500 * kMs;
-constexpr int64_t kBetweenFlashesUs = 400 * kMs;
-constexpr int64_t kTryUs = 2 * kSec; // long enough to tell a blink from a steady light
-constexpr int64_t kBetweenTriesUs = 4 * kSec;
+constexpr int64_t kPressUs = 400 * kMs;
+constexpr int64_t kLocksMoveUs = 1500 * kMs; // the lot: 0x638 comes at once if they move, else at 1 Hz
 constexpr uint8_t kMaxLinesPerId = 12;
 constexpr int kMaxAttempts = 3; // the first frame may only wake the car up
+constexpr int kMaxPresses = 4;  // every value the count of presses can have
 
 // --- what each command sends ---------------------------------------------------
 struct Op {
@@ -95,15 +103,11 @@ struct Op {
     int64_t holdUs; // before the next one
 };
 
-// The hazards as the remote does them: once for locked, twice for unlocked.
-constexpr Op kOpsLock[] = {{&kLock, 0}, {&kTurnOn, kFlashUs}, {&kTurnOff, 0}};
-constexpr Op kOpsUnlock[] = {{&kUnlock, 0},
-                             {&kTurnOn, kFlashUs},
-                             {&kTurnOff, kBetweenFlashesUs},
-                             {&kTurnOn, kFlashUs},
-                             {&kTurnOff, 0}};
-constexpr Op kOpsHazards[] = {
-    {&kTurnOn, kTryUs}, {&kTurnOff, kBetweenTriesUs}, {&kRemoteLock, kBetweenTriesUs}, {&kRemoteUnlock, 0}};
+constexpr Op kOpsLock[] = {{&kLock, 0}, {&kFlashLocked, 0}};
+constexpr Op kOpsUnlock[] = {{&kUnlock, 0}, {&kFlashUnlocked, 0}};
+// The hazards should come by themselves with these.
+constexpr Op kOpsRemoteLock[] = {{&kAwake, 0}, {&kPressLock, kPressUs}, {&kReleased, 0}};
+constexpr Op kOpsRemoteUnlock[] = {{&kAwake, 0}, {&kPressUnlock, kPressUs}, {&kReleased, 0}};
 
 // --- shared between the two tasks ----------------------------------------------
 std::atomic<bool> g_open{false};
@@ -156,7 +160,7 @@ struct Timed {
 };
 
 enum class Reply : uint8_t { None, Positive, Negative };
-enum class Step : uint8_t { Idle, Armed, WaitAck, Pause, WaitReply, Hold, Watch };
+enum class Step : uint8_t { Idle, Armed, WaitAck, Pause, WaitReply, WaitLocks, Hold, Watch };
 
 struct Session {
     Frame last[0x800]; // by ID
@@ -177,7 +181,8 @@ struct Session {
     int attempt = 0;
     bool transmitting = false;
     bool acked = false;
-    bool lightsOn = false; // "on" went out, and "off" has not got through yet
+    bool pressed = false; // a press went out, and its release has not got through yet
+    int presses = 0;
     int64_t startedUs = 0;
     int64_t deadlineUs = 0;
     Frame locksBefore;
@@ -189,6 +194,7 @@ struct Session {
 
 Session *g_session = nullptr; // in PSRAM: 64 KB, most of it the last frames
 bool g_running = false; // the CAN task has seen open()
+uint8_t g_presses = 3;  // the remote's count as last seen or sent, 0 to 3; before that, a guess
 
 unsigned long tenths(int64_t us) { return static_cast<unsigned long>(us / (100 * kMs)); }
 #define SECONDS_FMT "%lu.%lu"
@@ -248,6 +254,13 @@ bool parked(int64_t now) {
     return true;
 }
 
+// Where the command wants them.
+bool locksDone() {
+    const Frame &locks = last(kIdLocks);
+    const bool unlock = g_session->command == Command::Unlock || g_session->command == Command::RemoteUnlock;
+    return locks.seen && (locks.data[2] & 0x1F) == (unlock ? 0x1F : 0);
+}
+
 void checkReply(uint32_t id, uint8_t len, const uint8_t *d) {
     Session &s = *g_session;
     if (s.step != Step::WaitAck && s.step != Step::WaitReply) return;
@@ -270,6 +283,10 @@ void attempt(const Bus &bus, int64_t now);
 void beginOp(const Bus &bus, int64_t now) {
     Session &s = *g_session;
     logf("--- %s ---", s.op->request->name);
+    if (s.op->request->kind == Kind::Press) {
+        s.presses++;
+        g_presses = (g_presses + 1) & 3;
+    }
     s.attempt = 0;
     s.acked = false;
     s.reply = Reply::None;
@@ -278,7 +295,7 @@ void beginOp(const Bus &bus, int64_t now) {
 
 void begin(const Bus &bus, int64_t now) {
     Session &s = *g_session;
-    logf("=== %s ===", s.op->request->name);
+    logf("=== %s ===", name(s.command));
     if (s.awake) {
         logf("[bus] awake before sending");
     } else {
@@ -286,6 +303,7 @@ void begin(const Bus &bus, int64_t now) {
              SECONDS_ARG(now - s.lastFrameUs));
     }
     s.startedUs = now;
+    s.presses = 0;
     s.locksBefore = last(kIdLocks);
     beginOp(bus, now);
 }
@@ -298,12 +316,12 @@ void finish(const Bus &bus) {
     s.op = nullptr;
 }
 
-// Leaves the rest unsent, but never the lights on.
+// Leaves the rest unsent, but never the remote pressed.
 void giveUp(const Bus &bus, int64_t now) {
     Session &s = *g_session;
-    if (s.lightsOn && s.op->request->kind == Kind::On) {
+    if (s.pressed && s.op->request->kind == Kind::Press) {
         if (s.step == Step::WaitAck) bus.setTransmit(true); // drops the frame still being repeated
-        s.op++; // its Off
+        s.op++; // its Release
         s.opsEnd = s.op + 1;
         beginOp(bus, now);
     } else {
@@ -314,7 +332,7 @@ void giveUp(const Bus &bus, int64_t now) {
 void logAnswer() {
     const Session &s = *g_session;
     logf("  acknowledged on the bus: %s (attempts: %d)", s.acked ? "yes" : "NO", s.attempt);
-    if (s.op->request->kind == Kind::Event) return;
+    if (s.op->request->kind >= Kind::Event) return;
     if (s.reply == Reply::Positive) {
         logf("  answer: positive");
     } else if (s.reply == Reply::Negative) {
@@ -339,34 +357,42 @@ void logLocksOutcome() {
     }
 }
 
+void watch(int64_t now) {
+    g_session->step = Step::Watch;
+    g_session->deadlineUs = now + kWatchUs;
+}
+
+void next(int64_t now, int64_t hold) {
+    Session &s = *g_session;
+    if (s.op + 1 == s.opsEnd) return watch(now);
+    s.step = Step::Hold;
+    s.deadlineUs = now + hold;
+}
+
 // The request is over, answered or not: on to the next one, or to watching.
-void endOp(const Bus &bus, int64_t now) {
+void endOp(int64_t now) {
     Session &s = *g_session;
     const Kind kind = s.op->request->kind;
     logAnswer();
-    const int64_t hold = s.op->holdUs;
-    if (kind == Kind::On && (!s.acked || s.reply == Reply::Negative)) {
-        s.lightsOn = false; // they never came on
-        s.op++;             // so there is nothing to put off
-    } else if (kind == Kind::Off) {
-        if (!s.acked) logf("[lights] \"off\" did not get through: check them");
-        s.lightsOn = false; // nothing more to be done from here
+    if (kind == Kind::Release && !s.acked) logf("[remote] the release did not get through");
+    if (kind == Kind::Release || !s.acked) s.pressed = false; // nothing more to be done from here
+    bool ok = s.acked;
+    if (kind == Kind::Read) ok = ok && s.reply != Reply::None; // awake, if it answers at all
+    if (kind == Kind::Locks) ok = ok && s.reply == Reply::Positive;
+    if (!ok) {
+        watch(now);
+    } else if (kind == Kind::Locks || kind == Kind::Release) {
+        s.step = Step::WaitLocks; // an answer is not yet a door that moved
+        s.deadlineUs = now + kLocksMoveUs;
+    } else {
+        next(now, s.op->holdUs);
     }
-    const bool confirmed = kind != Kind::Locks || s.reply == Reply::Positive;
-    if (!confirmed) logf("  not confirmed: no flash");
-    if (s.op + 1 != s.opsEnd && s.acked && confirmed) {
-        s.step = Step::Hold;
-        s.deadlineUs = now + (kind == Kind::On && !s.lightsOn ? 0 : hold);
-        return;
-    }
-    s.step = Step::Watch;
-    s.deadlineUs = now + kWatchUs;
 }
 
 void attempt(const Bus &bus, int64_t now) {
     Session &s = *g_session;
     const Request &r = *s.op->request;
-    if (r.kind != Kind::Off && !parked(now)) {
+    if (r.kind != Kind::Release && !parked(now)) {
         logf("[refused] the car is moving or not in P");
         giveUp(bus, now);
         return;
@@ -374,16 +400,19 @@ void attempt(const Bus &bus, int64_t now) {
     if (!s.transmitting && !bus.setTransmit(true)) {
         logf("[can] could not leave listen-only");
         s.transmitting = true; // so that finish() puts the driver back
-        s.lightsOn = false;
+        s.pressed = false;
         finish(bus);
         return;
     }
     s.transmitting = true;
     s.attempt++;
     s.lastCommandUs = now;
-    if (r.kind == Kind::On) s.lightsOn = true;
-    logFrame("[tx] ", r.id, r.data, 8);
-    bus.send(r.id, r.data); // not queued: no acknowledge either
+    uint8_t data[8];
+    memcpy(data, r.data, 8);
+    if (r.id == kIdRemote) data[5] |= g_presses << 3;
+    if (r.kind == Kind::Press) s.pressed = true;
+    logFrame("[tx] ", r.id, data, 8);
+    bus.send(r.id, data); // not queued: no acknowledge either
     s.step = Step::WaitAck;
     s.deadlineUs = now + kAckTimeoutUs;
 }
@@ -409,8 +438,8 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
     case Step::WaitAck:
         if (acked) {
             s.acked = true;
-            if (s.op->request->kind == Kind::Event) {
-                endOp(bus, now);
+            if (s.op->request->kind >= Kind::Event) {
+                endOp(now);
                 break;
             }
             s.step = Step::WaitReply;
@@ -419,7 +448,7 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
             logf("[tx] attempt %d: %s", s.attempt, busOff ? "bus-off, check CANH/CANL" : "no acknowledge");
             bus.setTransmit(true); // afresh: drops the frame still being repeated
             if (s.attempt >= kMaxAttempts) {
-                endOp(bus, now);
+                endOp(now);
             } else {
                 s.step = Step::Pause;
                 s.deadlineUs = now + kRetryPauseUs;
@@ -434,7 +463,20 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
         if (s.reply == Reply::None && s.attempt < kMaxAttempts) {
             attempt(bus, now);
         } else {
-            endOp(bus, now);
+            endOp(now);
+        }
+        break;
+    case Step::WaitLocks:
+        if (locksDone()) {
+            next(now, 0);
+        } else if (now >= s.deadlineUs) {
+            logf("  the locks have not moved");
+            if (s.op->request->kind == Kind::Release && s.presses < kMaxPresses) {
+                s.op--; // pressed again, with the next count
+                beginOp(bus, now);
+            } else {
+                watch(now);
+            }
         }
         break;
     case Step::Hold:
@@ -445,10 +487,8 @@ void step(const Bus &bus, bool acked, bool busOff, int64_t now) {
         break;
     case Step::Watch:
         if (now < s.deadlineUs) break;
-        if (s.command == Command::Lock || s.command == Command::Unlock) {
-            logf("--- outcome ---");
-            logLocksOutcome();
-        }
+        logf("--- outcome ---");
+        logLocksOutcome();
         finish(bus);
         break;
     }
@@ -468,12 +508,13 @@ void takeMail(int64_t now) {
     switch (s.command) {
     case Command::Lock: send(kOpsLock); break;
     case Command::Unlock: send(kOpsUnlock); break;
-    case Command::Hazards: send(kOpsHazards); break;
+    case Command::RemoteLock: send(kOpsRemoteLock); break;
+    case Command::RemoteUnlock: send(kOpsRemoteUnlock); break;
     }
     g_cancel = false;
     if (s.armedForS == 0) return;
     s.step = Step::Armed;
-    logf("[armed] %s, once the bus has been silent for %lu s (now: %s, " SECONDS_FMT " s)", s.op->request->name,
+    logf("[armed] %s, once the bus has been silent for %lu s (now: %s, " SECONDS_FMT " s)", name(s.command),
          static_cast<unsigned long>(s.armedForS), s.awake ? "awake" : "silent",
          SECONDS_ARG(now - (s.awake ? s.awakeSinceUs : s.lastFrameUs)));
 }
@@ -501,6 +542,16 @@ void publish(int64_t now) {
 } // namespace
 
 // --- maintenance mode's side -----------------------------------------------------
+
+const char *name(Command command) {
+    switch (command) {
+    case Command::Lock: return "lock";
+    case Command::Unlock: return "unlock";
+    case Command::RemoteLock: return "remote-lock";
+    case Command::RemoteUnlock: return "remote-unlock";
+    }
+    return "";
+}
 
 void open() {
     if (!g_lock) g_lock = xSemaphoreCreateMutex();
@@ -588,9 +639,11 @@ void onFrame(uint32_t id, bool extended, bool rtr, uint8_t dlc, const uint8_t *d
         // odd frame that never stops changing gets a few lines and no more.
         const bool ofBody = id == kIdLevers || id >= 0x620;
         if (!ofBody && carOn(now)) return;
+        if (id == kIdRemote && len >= 6 && data[3]) g_presses = data[5] >> 3 & 3;
         Frame &f = s.last[id];
         f.atUs = now;
-        if (f.seen && f.len == len && memcmp(f.data, data, len) == 0) return;
+        // The remote's in full, to see how often it is repeated.
+        if (id != kIdRemote && f.seen && f.len == len && memcmp(f.data, data, len) == 0) return;
         const bool first = !f.seen;
         const uint8_t doorsBefore = f.data[5];
         const uint8_t hazardsBefore = f.data[3] & 0x08;
@@ -610,11 +663,11 @@ void onFrame(uint32_t id, bool extended, bool rtr, uint8_t dlc, const uint8_t *d
 void tick(const Bus &bus, bool acked, bool busOff) {
     const int64_t now = esp_timer_get_time();
     if (g_open != g_running) {
-        if (g_running && g_session->lightsOn) {
-            // Closing waits for "off" to get through, a few seconds at worst.
-            if (g_session->op->request->kind == Kind::On) {
+        if (g_running && g_session->pressed) {
+            // Closing waits for the release to get through, a few seconds at worst.
+            if (g_session->op->request->kind == Kind::Press) {
                 giveUp(bus, now);
-                return; // what was acknowledged until now was not "off"
+                return; // what was acknowledged until now was not the release
             }
         } else if (g_running) {
             if (g_session->step != Step::Idle) logf("[closed] maintenance closed: request dropped");
