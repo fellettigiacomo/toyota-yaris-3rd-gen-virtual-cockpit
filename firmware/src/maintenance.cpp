@@ -131,6 +131,7 @@ std::atomic<bool> g_running{false}; // the task is in a session (start() to tear
 std::atomic<bool> g_stopReq{false};
 std::atomic<uint32_t> g_lastActivityMs{0};
 std::atomic<bool> g_confirmed{false};
+std::atomic<bool> g_onTrial{false}; // just installed: rolled back unless confirmed
 
 // Requests from the page, carried out by the task between two requests.
 enum Request : uint8_t { kNone = 0, kRejoin = 1, kCheck = 2, kRestart = 4, kSyncLeds = 8 };
@@ -160,10 +161,8 @@ bool wledCurrent() { return WledVersion::current(g_wledVer); }
 
 void confirmBuild() {
     if (g_confirmed.exchange(true)) return;
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    esp_ota_img_states_t state;
-    if (esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
-        esp_ota_mark_app_valid_cancel_rollback();
+    if (g_onTrial && esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+        g_onTrial = false;
         Serial.println("[maint] new build confirmed: rollback cancelled");
     }
 }
@@ -1235,6 +1234,9 @@ void begin() {
     g_lock = xSemaphoreCreateMutex();
     formatBuild(g_buildName, sizeof(g_buildName), BuildInfo::kSha, BuildInfo::kRun);
     Serial.printf("[maint] this build: %s\n", g_buildName);
+    esp_ota_img_states_t state;
+    g_onTrial = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+                state == ESP_OTA_IMG_PENDING_VERIFY;
 
     loadSettings();
     Preferences p;
@@ -1295,5 +1297,7 @@ void uiRunning() {
     // kept once its UI has run this long without a reset.
     if (!g_confirmed && millis() > 120000) confirmBuild();
 }
+
+bool mayRestart() { return !g_running && !g_onTrial; }
 
 } // namespace Maintenance

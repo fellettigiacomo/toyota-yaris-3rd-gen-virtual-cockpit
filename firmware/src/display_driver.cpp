@@ -4,6 +4,8 @@
 #include "board_pins.h"
 #include "app_config.h"
 #include "can_decoder.h"
+#include "imu.h"
+#include "parking.h"
 #include "ui/app_ui.h"
 #include "screen_nav.h"
 #include "steering_buttons.h"
@@ -22,6 +24,7 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_lcd_io_spi.h"
+#include "esp_lcd_panel_commands.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
@@ -63,6 +66,7 @@ constexpr int kChunkCount = kNativeH / kChunkRows;
 constexpr size_t kDmaChunkBytes = static_cast<size_t>(kNativeW) * kChunkRows * sizeof(uint16_t);
 constexpr size_t kFullFrameBytes = static_cast<size_t>(kLogicalW) * kLogicalH * sizeof(uint16_t);
 
+esp_lcd_panel_io_handle_t g_panelIo = nullptr;
 esp_lcd_panel_handle_t g_panel = nullptr;
 SemaphoreHandle_t g_flushSem = nullptr;
 
@@ -144,18 +148,22 @@ void clearPanelRam() {
 }
 
 void resetPanel() {
-    // The V2 has no line to pulse: there the panel comes out of its own reset
-    // at power-up.
     const int pin = Board::panelResetPin();
-    if (pin < 0) return;
-    // The V1's own reset pulse, as in Waveshare's example.
-    pinMode(pin, OUTPUT);
-    digitalWrite(pin, HIGH);
-    vTaskDelay(pdMS_TO_TICKS(30));
-    digitalWrite(pin, LOW);
-    vTaskDelay(pdMS_TO_TICKS(250));
-    digitalWrite(pin, HIGH);
-    vTaskDelay(pdMS_TO_TICKS(30));
+    if (pin >= 0) {
+        // The V1's own reset pulse, as in Waveshare's example.
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, HIGH);
+        vTaskDelay(pdMS_TO_TICKS(30));
+        digitalWrite(pin, LOW);
+        vTaskDelay(pdMS_TO_TICKS(250));
+        digitalWrite(pin, HIGH);
+        vTaskDelay(pdMS_TO_TICKS(30));
+    } else if (Parking::wasParked()) {
+        // The V2 has no line to pulse. At power-up the panel comes out of its
+        // own reset; out of parking mode it has been asleep all along, and
+        // with permanent power this is the only reset it ever gets.
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_lcd_panel_reset(g_panel));
+    }
 }
 
 void initPanel() {
@@ -172,7 +180,6 @@ void initPanel() {
     busConf.max_transfer_sz = kDmaChunkBytes;
     ESP_ERROR_CHECK(spi_bus_initialize(SPI3_HOST, &busConf, SPI_DMA_CH_AUTO));
 
-    esp_lcd_panel_io_handle_t panelIo = nullptr;
     esp_lcd_panel_io_spi_config_t ioConf = {};
     ioConf.cs_gpio_num = PIN_LCD_QSPI_CS;
     ioConf.dc_gpio_num = -1;
@@ -183,7 +190,7 @@ void initPanel() {
     ioConf.lcd_cmd_bits = 32;
     ioConf.lcd_param_bits = 8;
     ioConf.flags.quad_mode = true;
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI3_HOST, &ioConf, &panelIo));
+    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI3_HOST, &ioConf, &g_panelIo));
 
     // Minimal init sequence -- matches Waveshare's own working example
     // (09_LVGL_V8_Test.ino / 10_LVGL_V9_Test.ino), which overrides the
@@ -204,7 +211,7 @@ void initPanel() {
     panelConf.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
     panelConf.bits_per_pixel = 16;
     panelConf.vendor_config = &vendorConf;
-    ESP_ERROR_CHECK(esp_lcd_new_panel_axs15231b(panelIo, &panelConf, &g_panel));
+    ESP_ERROR_CHECK(esp_lcd_new_panel_axs15231b(g_panelIo, &panelConf, &g_panel));
 
     resetPanel();
     ESP_ERROR_CHECK(esp_lcd_panel_init(g_panel));
@@ -251,6 +258,19 @@ void initLvgl() {
     ESP_ERROR_CHECK(esp_timer_start_periodic(g_tickTimer, LVGL_TICK_PERIOD_MS * 1000));
 }
 
+// The screen fades out on whatever it was showing, the panel and the IMU go to
+// sleep, and the board restarts into parking mode.
+[[noreturn]] void park() {
+    constexpr uint32_t kStepMs = 20;
+    while (!Backlight::fade(0.0f, 100.0f * kStepMs / PARKING_FADE_MS)) vTaskDelay(pdMS_TO_TICKS(kStepMs));
+    esp_lcd_panel_disp_on_off(g_panel, true); // DISPOFF: inverted, see initPanel()
+    // The vendored driver has no call for this one: its own commands go out
+    // the same way, opcode 0x02 and the command in the middle byte.
+    esp_lcd_panel_io_tx_param(g_panelIo, (0x02 << 24) | (LCD_CMD_SLPIN << 8), nullptr, 0);
+    Imu::sleep();
+    Parking::enter();
+}
+
 void lvglTask(void *) {
     initPanel();
     initLvgl();
@@ -260,6 +280,7 @@ void lvglTask(void *) {
     TouchNav::begin(); // after initPanel(): touch die shares the panel's reset line
     GMeter::begin();   // brings up the IMU; from this task only, so the sensor bus has one owner
     AppUi::build();
+    Backlight::set(BACKLIGHT_PCT_DAY); // already on, but for a start out of parking mode
 
     uint32_t lastSyncMs = 0;
     for (;;) {
@@ -270,6 +291,7 @@ void lvglTask(void *) {
             lastSyncMs = nowMs;
             VehicleState state = CanDecoder::getSnapshot();
             AppUi::update(state);
+            if (AppUi::parkingDue()) park();
             backlightFollow(AmbientControl::night());
         }
 

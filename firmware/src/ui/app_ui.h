@@ -16,4 +16,8 @@ void build();
 // screens only while they are the one actually shown.
 void update(const VehicleState &state);
 
+// As of the last update(), it is time to switch the screen off and go into
+// parking mode (parking_timer.h says when, parking.h how).
+bool parkingDue();
+
 } // namespace AppUi

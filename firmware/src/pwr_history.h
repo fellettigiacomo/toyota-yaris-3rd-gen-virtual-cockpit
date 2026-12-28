@@ -5,7 +5,7 @@
 #include <cstdint>
 
 // Whole-session history of the PWR demand, for the efficiency screen's line
-// graph. "Session" == since power-on, same as HybridStats.
+// graph. "Session" == since start-up, same as HybridStats.
 //
 // The history always spans the entire drive in a fixed kCapacity buckets:
 // buckets start 0.5s long, and whenever the buffer fills, neighbouring pairs

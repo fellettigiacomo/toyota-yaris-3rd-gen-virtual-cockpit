@@ -53,7 +53,7 @@ constexpr uint8_t kHsiZoneCharge = 15;     // CHG side (negative)
 // them, this function has no locking of its own, the caller decides that.
 void decodeIntoState(VehicleState &state, uint32_t id, const uint8_t *d, uint8_t dlc) {
     switch (id) {
-        case 0x0B4: // SPEED
+        case CAN_ID_CAR_ON: // SPEED (0x0B4)
             if (dlc >= 7) {
                 uint16_t raw = (static_cast<uint16_t>(d[5]) << 8) | d[6];
                 state.speed_kph = raw * 0.01f * SPEED_CORRECTION;
@@ -249,6 +249,7 @@ void decodeIntoState(VehicleState &state, uint32_t id, const uint8_t *d, uint8_t
 
 #ifndef DEMO_FAKE_DATA
 
+#include "can_bus.h"
 #include "driver/twai.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
@@ -263,26 +264,6 @@ volatile uint32_t g_busErrorCount = 0;
 volatile uint32_t g_busOffCount = 0;
 volatile uint32_t g_rxOverflowCount = 0;
 
-void twaiInit() {
-    twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
-        (gpio_num_t)PIN_TWAI_TX, (gpio_num_t)PIN_TWAI_RX, TWAI_MODE_LISTEN_ONLY);
-    g_config.rx_queue_len = TWAI_DRIVER_RX_QUEUE_LEN;
-    g_config.tx_queue_len = TWAI_DRIVER_TX_QUEUE_LEN;
-    g_config.alerts_enabled = TWAI_ALERT_RX_DATA | TWAI_ALERT_RX_QUEUE_FULL |
-                              TWAI_ALERT_RX_FIFO_OVERRUN | TWAI_ALERT_ERR_PASS |
-                              TWAI_ALERT_BUS_ERROR | TWAI_ALERT_BUS_OFF;
-
-    twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
-    static_assert(CAN_BITRATE_BPS == 500000,
-                  "t_config above is hardcoded for 500kbps -- update if CAN_BITRATE_BPS changes");
-    twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-
-    ESP_ERROR_CHECK(twai_driver_install(&g_config, &t_config, &f_config));
-    ESP_ERROR_CHECK(twai_start());
-
-    Serial.println("[can_decoder] TWAI started: 500kbps, LISTEN_ONLY, accept-all filter");
-}
-
 void pollAlerts() {
     uint32_t alerts = 0;
     if (twai_read_alerts(&alerts, 0) != ESP_OK) {
@@ -291,7 +272,7 @@ void pollAlerts() {
     if (alerts & TWAI_ALERT_BUS_ERROR) g_busErrorCount++;
     if (alerts & (TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_RX_FIFO_OVERRUN)) {
         // Frames were silently dropped by the driver/controller. These alerts
-        // were always enabled in twaiInit() but never counted, which made
+        // were always enabled in canRxTask() but never counted, which made
         // frame loss under real driving traffic an unanswerable question --
         // now it shows up here and in getStats().
         g_rxOverflowCount++;
@@ -311,7 +292,8 @@ void pollAlerts() {
 }
 
 void canRxTask(void *) {
-    twaiInit();
+    CanBus::start(TWAI_ALERT_RX_DATA | TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_RX_FIFO_OVERRUN |
+                  TWAI_ALERT_ERR_PASS | TWAI_ALERT_BUS_ERROR | TWAI_ALERT_BUS_OFF);
 
     uint64_t windowStartUs = esp_timer_get_time();
     uint32_t framesInWindow = 0;

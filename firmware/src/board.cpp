@@ -76,6 +76,7 @@ int panelResetPin() { return g_isV2 ? -1 : PIN_V1_LCD_RESET; }
 
 bool backlightPower(bool on) {
     constexpr uint8_t kMask = 1 << EXIO_BACKLIGHT_EN;
+    // Worth insisting: out of parking mode, a miss here is a dark screen.
     for (int attempt = 0; attempt < 10; attempt++) {
         uint8_t output, config;
         // The level first, then the direction, so the line never glitches.

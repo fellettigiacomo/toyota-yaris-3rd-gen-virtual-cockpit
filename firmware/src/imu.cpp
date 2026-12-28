@@ -48,6 +48,7 @@ constexpr uint8_t kResetCommand = 0xB0;
 // 0x35..0x3A), little-endian output (BE=0, matching the L-before-H register
 // order), no interrupt pins wired on this board.
 constexpr uint8_t kCtrl1Value = 0x40;
+constexpr uint8_t kCtrl1SensorDisable = 0x01; // the oscillator too; I2C stays up
 
 // CTRL2 = +/-4 g (bits[6:4] = 001) at 125 Hz (bits[3:0] = 0110).
 //
@@ -127,6 +128,12 @@ void begin() {
 }
 
 bool present() { return g_present; }
+
+void sleep() {
+    if (!g_present) return;
+    writeReg(kRegCtrl7, 0x00);
+    writeReg(kRegCtrl1, kCtrl1Value | kCtrl1SensorDisable); // configure() resets the chip out of it
+}
 
 Sample read() {
     if (!g_present) {

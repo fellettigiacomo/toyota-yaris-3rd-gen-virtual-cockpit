@@ -52,7 +52,13 @@ cmake -B build -DCMAKE_PREFIX_PATH=$(brew --prefix)
   welcome. The simulator starts with no profiles (there is no page here to
   make them), so it shows "No profiles yet"; `screenshot welcome` boots with
   three.
+- **O** switches the car off, and back on: the trip summary for 15 s, then
+  parking mode, which here is a dark window. The car back on, or SPACE for
+  BOOT, starts the simulator over, as it does the board.
 - Close the window (or Cmd+Q) to quit.
+
+`./build/parking_timer_test` checks the timing of all that by itself, in no
+time.
 
 ## Caveat
 

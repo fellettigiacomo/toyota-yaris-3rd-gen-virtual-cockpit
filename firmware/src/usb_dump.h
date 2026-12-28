@@ -28,6 +28,10 @@ void begin();
 // True while streaming (the cockpit shows "CAN DUMP USB" while it is).
 bool active();
 
+// Something at the other end of the USB cable is a host, not just a charger.
+// Works without begin().
+bool hostPresent();
+
 // Hands one received frame to the stream. Non-blocking and cheap when not
 // streaming -- safe to call for every frame from the CAN RX task. When the
 // queue is full the frame is dropped and counted, never waited on.

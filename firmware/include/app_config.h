@@ -80,6 +80,21 @@ constexpr int BACKLIGHT_PCT_DAY = 100;
 constexpr int BACKLIGHT_PCT_NIGHT = 25;
 constexpr uint32_t BACKLIGHT_FADE_MS = 1500;
 
+// Parking mode (src/parking.h): with the car off the screen goes dark and only
+// the CAN bus is listened to, until the car is back on.
+//
+// What says the car is on: 0x0B4 (SPEED) comes every 24 ms while it is, moving
+// or not, and is never there with the car off, even while the rest of the bus
+// is awake (every log in re/data/logs/).
+constexpr uint32_t CAN_ID_CAR_ON = 0x0B4;
+constexpr uint32_t PARKING_CAR_OFF_MS = 1500;    // not heard for this long: the car was switched off
+constexpr uint32_t PARKING_RECAP_MS = 15 * 1000; // then the trip summary, for this long
+constexpr uint32_t PARKING_NO_RECAP_MS = 5 * 1000; // ... or the screen as it is, with no trip to show
+constexpr uint32_t PARKING_IDLE_MS = 2 * 60 * 1000; // car not heard since start-up: from the last press
+constexpr uint32_t PARKING_FADE_MS = 800;           // the screen fading out
+constexpr uint32_t PARKING_BUS_QUIET_MS = 10 * 1000; // the bus asleep for this long: deep sleep
+constexpr uint32_t PARKING_CPU_MHZ = 80; // until then; any lower would change the CAN controller's clock
+
 // Maintenance mode (src/maintenance.cpp): OTA updates and the settings page.
 // Updates come from this repository's rolling GitHub release, which the
 // build workflow (.github/workflows/build-firmware.yml) refreshes on every

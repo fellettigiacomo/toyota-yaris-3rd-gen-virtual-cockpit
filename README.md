@@ -49,7 +49,9 @@ with the peaks.
 
 ![G-Meter](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/04_gmeter.png?raw=true)
 
-**Trip summary** — comes up by itself when the car is switched off.
+**Trip summary** — comes up by itself when the car is switched off, for 15
+seconds or until a press. Then the cockpit goes into
+[parking mode](#parking-mode).
 
 ![Trip summary](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/06_trip_summary.png?raw=true)
 
@@ -57,6 +59,19 @@ with the peaks.
 it closes by itself after a few seconds.
 
 ![Ambient LEDs](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/07_ambient_velvet.png?raw=true)
+
+## Parking mode
+
+With the car off the screen goes dark and the board only listens to the CAN
+bus. When the car is switched on (READY) it starts over, with the boot
+animation and the welcome. While the car's bus sleeps the board sleeps too,
+and any message on the bus wakes it up to listen again.
+
+- BOOT turns the cockpit on with the car off; a tap does not. Two minutes
+  after the last press it goes dark again.
+- If no CAN data arrives at all, the screen goes dark after those two minutes.
+- It needs permanent power (see [Hardware](#hardware)). On the radio's USB the
+  board goes off with the car, and starts from scratch with it.
 
 ## Profiles
 
@@ -106,6 +121,9 @@ the phone when there is no internet.
 
 - Waveshare ESP32-S3-Touch-LCD-3.49 (640×172 strip, onboard QMI8658 IMU), V1
   or V2 (`Rev1.1` on the board): the firmware tells them apart
+- Power, 5 V on its USB-C: from the radio's USB, which goes off with the car,
+  or, for parking mode, from the permanent 12 V (the radio's yellow wire)
+  through a fused 12 to 5 V converter, such as a dash cam's hardwire kit
 - SN65HVD230 CAN transceiver — wiring in
   [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md)
 - Steering-wheel buttons: not on the CAN bus, so the radio's SW2 wire goes to
@@ -135,6 +153,9 @@ The dashboard can stream every CAN frame over USB while it keeps running:
 pip install pyserial
 python3 re/tools/usb_stream_logger.py /dev/cu.usbmodem1101 --settime
 ```
+
+With the car off and the screen dark, press BOOT first; while it streams it
+does not go into parking mode.
 
 Logs land in `re/data/logs/` in `candump` format. A standalone sniffer that
 logs to SD is in [`re/obd-capture-fw/`](re/obd-capture-fw/).

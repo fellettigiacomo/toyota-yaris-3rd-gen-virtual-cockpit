@@ -3,8 +3,8 @@
 #include <lvgl.h>
 
 // Trip summary: shown over whatever screen is up once the car has been
-// switched off, for the seconds the board stays powered afterwards. Eight
-// figures from HybridStats in two rows of four. build() creates it hidden;
+// switched off, until parking mode (parking_timer.h). Eight figures from
+// HybridStats in two rows of four. build() creates it hidden;
 // show()/hide() are AppUi's to call, from the LVGL task like every screen.
 namespace SummaryUi {
 

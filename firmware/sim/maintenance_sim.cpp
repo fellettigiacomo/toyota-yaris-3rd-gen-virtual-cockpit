@@ -70,5 +70,6 @@ bool active() { return g_active; }
 Status status() { return g_scripted ? scripted() : g_fixed; }
 
 void uiRunning() {}
+bool mayRestart() { return !g_active; }
 
 } // namespace Maintenance

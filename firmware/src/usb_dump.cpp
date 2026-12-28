@@ -38,18 +38,6 @@ size_t g_cmdLen = 0;
 
 uint32_t g_writeStallSinceMs = 0; // 0 = writes are going through
 
-// A USB host is on the other end of the cable (it is sending start-of-frame
-// packets). With the default ARDUINO_USB_MODE=1, Serial is the S3's built-in
-// USB-Serial/JTAG (HWCDC), which tracks exactly that; TinyUSB's CDC has no
-// equivalent, so there fall back to its "port opened" state.
-bool hostPresent() {
-#if ARDUINO_USB_MODE
-    return HWCDC::isPlugged();
-#else
-    return static_cast<bool>(Serial);
-#endif
-}
-
 void start() {
     xQueueReset(g_queue);
     g_dropped = 0;
@@ -149,7 +137,7 @@ void streamBatch() {
 void usbDumpTask(void *) {
     for (;;) {
         pollCommands();
-        if (g_active && !hostPresent()) {
+        if (g_active && !UsbDump::hostPresent()) {
             stop("USB unplugged"); // printed into the void, but resets the state
         }
         if (g_active) {
@@ -171,6 +159,18 @@ void begin() {
 }
 
 bool active() { return g_active; }
+
+// A host sends start-of-frame packets. With the default ARDUINO_USB_MODE=1,
+// Serial is the S3's built-in USB-Serial/JTAG (HWCDC), which tracks exactly
+// that; TinyUSB's CDC has no equivalent, so there fall back to its "port
+// opened" state.
+bool hostPresent() {
+#if ARDUINO_USB_MODE
+    return HWCDC::isPlugged();
+#else
+    return static_cast<bool>(Serial);
+#endif
+}
 
 void push(uint32_t id, bool extended, bool rtr, uint8_t dlc, const uint8_t *data) {
     if (!g_active || g_queue == nullptr) return;

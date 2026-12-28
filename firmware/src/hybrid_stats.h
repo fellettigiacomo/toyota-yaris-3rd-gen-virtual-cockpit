@@ -3,9 +3,10 @@
 #include "vehicle_state.h"
 
 // Session-cumulative hybrid driving stats, accumulated from the already-decoded
-// VehicleState signals (no new CAN work). "Session" == since power-on: the
-// cluster is powered from the car's accessory rail, so power-on approximates
-// the start of a drive, and everything resets naturally on the next start.
+// VehicleState signals (no new CAN work). "Session" == since start-up: the
+// board either loses power with the car or restarts into parking mode
+// (parking.h), so start-up approximates the start of a drive, and everything
+// resets naturally on the next one.
 //
 // update() is cheap (a few float adds) and must be called every UI tick,
 // regardless of which screen is visible, so the numbers are correct whenever

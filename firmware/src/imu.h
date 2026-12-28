@@ -34,4 +34,8 @@ bool present();
 // Latest reading. Cheap enough to call at the UI sync rate (~30 Hz).
 Sample read();
 
+// Powers the sensor down for parking mode, until the next begin(). Only for
+// the last thing before a restart: read() would find it and start it again.
+void sleep();
+
 } // namespace Imu

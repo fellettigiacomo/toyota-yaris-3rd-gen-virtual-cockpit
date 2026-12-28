@@ -5,6 +5,8 @@
 //   ambient   (lib/ambient) - ESP-NOW link to the WLED ambient LEDs, core 1
 //   maint     (maintenance.cpp) - OTA updates and the settings page, core 1,
 //             idle until maintenance mode is opened
+// None of them exist while the board is parked, the car being off: setup()
+// then stops at Parking::begin() (parking.h).
 //
 // Build with `pio run -e demo` (DEMO_FAKE_DATA) to sweep the UI through
 // fake values with no TWAI/vehicle connection at all. Normal builds
@@ -15,6 +17,7 @@
 #include "board.h"
 #include "can_decoder.h"
 #include "display_driver.h"
+#include "parking.h"
 #include "usb_dump.h"
 #include "ambient_control.h"
 #include "ambient_link.h"
@@ -23,7 +26,8 @@
 
 void setup() {
     Serial.begin(SERIAL_BAUD);
-    delay(300); // let USB-CDC/serial monitor attach
+    const bool fromParking = Parking::begin(); // parked: returns when the car is on
+    if (!fromParking) delay(300); // let USB-CDC/serial monitor attach
     Serial.println("\n[main] virtual-cockpit starting");
 
 #ifdef DEMO_FAKE_DATA
@@ -32,7 +36,7 @@ void setup() {
 
     Board::begin(); // before the display and the IMU, both started by the LVGL task
     // Before the LVGL task, which ticks it from AppUi::update().
-    AmbientControl::begin();
+    AmbientControl::begin(fromParking);
     // Before the LVGL task too: AppUi asks it at once whether to reopen, and
     // puts the active profile in place on its first update.
     Maintenance::begin();

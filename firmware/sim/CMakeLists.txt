@@ -106,6 +106,10 @@ add_executable(sim
 
 target_compile_definitions(sim PRIVATE DEMO_FAKE_DATA)
 
+# Not part of the simulator: checks src/parking_timer.h by itself.
+add_executable(parking_timer_test parking_timer_test.cpp)
+target_include_directories(parking_timer_test PRIVATE ${PROJECT_ROOT}/include ${PROJECT_ROOT}/src)
+
 target_include_directories(sim PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/arduino_shim # provides a stand-in <Arduino.h>

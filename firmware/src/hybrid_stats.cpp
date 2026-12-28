@@ -62,13 +62,13 @@ void update(const VehicleState &state) {
         if (g_socMax < 0.0f || state.battery_soc_pct > g_socMax) g_socMax = state.battery_soc_pct;
     }
 
-    if (state.powertrain_seen && nowMs - state.powertrain_ms <= kPowertrainFreshMs) {
-        g_tripTimeS += dtS;
-    }
+    const bool carOn = state.powertrain_seen && nowMs - state.powertrain_ms <= kPowertrainFreshMs;
+    if (carOn) g_tripTimeS += dtS;
 
     // Fuel is integrated at standstill too: an idling engine burns it, and
-    // the trip average has to carry that.
-    if (state.fuel_flow_mm3s > 0.0f) g_fuelUsedMm3 += static_cast<double>(state.fuel_flow_mm3s) * dtS;
+    // the trip average has to carry that. Not with the car off, though: the
+    // last flow heard would go on adding up while the summary is on screen.
+    if (carOn && state.fuel_flow_mm3s > 0.0f) g_fuelUsedMm3 += static_cast<double>(state.fuel_flow_mm3s) * dtS;
 
     // Moving hysteresis.
     if (g_moving) {

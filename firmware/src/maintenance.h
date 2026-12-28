@@ -114,4 +114,9 @@ Status status();
 // Called by the UI on every update: proof of life for the rollback above.
 void uiRunning();
 
+// Whether restarting the board now would break nothing: no session is open (or
+// still closing), and this build is not on trial, when any restart rolls it
+// back. Parking mode waits for this.
+bool mayRestart();
+
 } // namespace Maintenance

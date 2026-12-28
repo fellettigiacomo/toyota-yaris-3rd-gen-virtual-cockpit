@@ -15,6 +15,8 @@
 #include "maintenance.h"
 #include "profiles.h"
 
+#include <unistd.h>
+
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -42,7 +44,7 @@ constexpr int kLogicalH = 172;
 constexpr int kWindowScale = 3; // the real panel is tiny -- scale the window up for a Mac screen
 } // namespace
 
-int main(int, char **) {
+int main(int, char **argv) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return 1;
@@ -82,8 +84,11 @@ int main(int, char **) {
                 "cycle screens, D to toggle the USB CAN dump indicator, close the window to quit.\n"
                 "Steering wheel: M = MODE short, L = MODE long (LED screen), UP / DOWN = phone "
                 "buttons, H = hold the lower one (maintenance), P = hold the upper one (next profile).\n"
-                "N = low beam on/off, W = cycle the WLED link state.\n");
+                "N = low beam on/off, W = cycle the WLED link state, O = car off/on.\n");
 
+    VehicleState state;
+    bool carOn = true;
+    bool parked = false;
     bool lowBeam = false;
     int linkState = 0;
 
@@ -117,6 +122,10 @@ int main(int, char **) {
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_n) {
                 lowBeam = !lowBeam;
                 std::printf("[sim] low beam %s\n", lowBeam ? "on" : "off");
+            } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_o) {
+                carOn = !carOn;
+                state.speed_kph = 0.0f; // off, nothing else is heard from the car
+                std::printf("[sim] car %s\n", carOn ? "on" : "off");
             } else if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_w) {
                 static const AmbientLink::Status kStates[] = {AmbientLink::Status::Ok, AmbientLink::Status::Searching,
                                                               AmbientLink::Status::NoAck};
@@ -130,6 +139,20 @@ int main(int, char **) {
             }
         }
 
+        if (parked) {
+            // A dark screen, until the car is on or BOOT is pressed. Then the
+            // board starts over, and so does this.
+            if (carOn || g_simButtonHeld) {
+                SDL_Quit();
+                execvp(argv[0], argv);
+                return 1;
+            }
+            SDL_RenderClear(renderer);
+            SDL_RenderPresent(renderer);
+            SDL_Delay(LVGL_TASK_DELAY_MS);
+            continue;
+        }
+
         uint32_t nowMs = SDL_GetTicks();
         lv_tick_inc(nowMs - lastTickMs);
         lastTickMs = nowMs;
@@ -139,9 +162,13 @@ int main(int, char **) {
 
         if (nowMs - lastSyncMs >= UI_SYNC_INTERVAL_MS) {
             lastSyncMs = nowMs;
-            VehicleState state = CanDecoder::getSnapshot();
+            if (carOn) state = CanDecoder::getSnapshot();
             state.low_beam = lowBeam;
             AppUi::update(state);
+            if (AppUi::parkingDue()) {
+                parked = true;
+                std::printf("[sim] parked: O = car on, SPACE = BOOT\n");
+            }
         }
 
         SDL_Delay(LVGL_TASK_DELAY_MS);

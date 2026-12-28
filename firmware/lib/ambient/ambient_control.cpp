@@ -24,17 +24,28 @@ bool g_night = false;     // debounced target
 bool g_briSent = false;   // a level has been sent since boot (WLED boots at its own, not ours)
 bool g_nightSent = false; // the last level sent
 uint32_t g_bootMs = 0;    // ours, or WLED's if it has restarted since
+bool g_awaitWled = false; // out of parking mode: g_bootMs is when WLED first answers
 std::atomic<bool> g_wledRestarted{false};
 
 } // namespace
 
-void begin() {
+void begin(bool fromParking) {
     g_bootMs = millis();
     g_scene = AmbientScenes::kDefault;
+    if (fromParking) {
+        g_awaitWled = true;
+        g_sceneSent = true; // the farewell, before parking
+        g_sceneDirty = true;
+    }
 }
 
 void tick() {
     uint32_t now = millis();
+
+    if (g_awaitWled) {
+        g_bootMs = now;
+        g_awaitWled = AmbientLink::status() != AmbientLink::Status::Ok;
+    }
 
     if (g_wledRestarted.exchange(false)) {
         // As after our own boot: WLED ends its welcome on the default scene.

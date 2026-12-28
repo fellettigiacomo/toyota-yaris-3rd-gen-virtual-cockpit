@@ -20,6 +20,7 @@
 #include "accel_timer.h"
 #include "g_meter.h"
 #include "ambient_control.h"
+#include "parking_timer.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
@@ -50,8 +51,9 @@
 //
 // Overlays rank: the boot splash first (any input skips it), then the
 // maintenance screen, then the welcome (any input but another switch puts it
-// away), then the trip summary (any input puts it away; it also closes the
-// LED screen when it comes up), then the LED screen.
+// away), then the trip summary (any input puts it away, and the board into
+// parking mode; it also closes the LED screen when it comes up), then the LED
+// screen.
 //
 // The cockpit cluster is never hidden: it sits above the other screens'
 // content and CockpitUi::setCompact() animates it between its full layout and
@@ -74,16 +76,15 @@ lv_obj_t *g_content[ScreenCount] = {}; // ScreenCockpit has none: it is the clus
 int g_active = ScreenCockpit;
 bool g_bootShown = true; // the splash was still up at the previous update()
 
-// Trip summary. The board stays powered for some seconds after the car is
-// switched off; the powertrain messages stop at once, which is the cue.
-// kCarOffMs is long enough to ride out a dropped frame or two (0x0B4 comes
-// every 24 ms) and short enough to leave the summary most of that window.
-// A trip shorter than kSummaryMinKm is not worth a screen.
-constexpr uint32_t kCarOffMs = 1500;
+// The car switched off: the powertrain messages stop at once, which is the
+// cue. The trip summary comes up, then parking mode takes over -- unless the
+// board has lost power with the car by then. A trip shorter than kSummaryMinKm
+// is not worth a screen.
 constexpr float kSummaryMinKm = 0.1f;
+ParkingTimer g_parkingTimer;
+bool g_parkingDue = false;
 bool g_summaryShown = false;
-bool g_summaryDismissed = false; // tapped away; stays away until the car is back on
-bool g_farewellSent = false;     // WLED's goodbye, once per switch-off
+bool g_farewellSent = false; // WLED's goodbye, once per switch-off
 
 // Profiles: what was last put in place, to tell whether the page changed it.
 bool g_firstUpdate = true;
@@ -259,6 +260,7 @@ void update(const VehicleState &state) {
     bool tapped = TouchNav::pressed();
     Event steering = SteeringButtons::poll();
     bool anyInput = bootPressed || tapped || steering != Event::None;
+    const bool maintenanceWasShown = MaintenanceUi::shown();
     // The splash just went (played out or skipped): run the gauge sweep now,
     // so it is seen rather than played behind the logos -- or behind the
     // welcome, which rises out of the splash and has it wait.
@@ -291,8 +293,8 @@ void update(const VehicleState &state) {
     } else if (steering == Event::HookDownLong) {
         if (standing) openMaintenance();
     } else if (anyInput && g_summaryShown) {
-        // A press on the summary puts it away instead of changing screen.
-        g_summaryDismissed = true;
+        // A press on the summary puts it away instead of changing screen: the
+        // parking timer, below, sees it too.
     } else if (steering == Event::HookUpLong) {
         // Also over the welcome: holding again goes on to the next profile.
         if (standing) greeting = switchProfile();
@@ -348,33 +350,46 @@ void update(const VehicleState &state) {
     // looking at some other screen.
     GMeter::update(state);
 
-    bool carOff = state.powertrain_seen && millis() - state.powertrain_ms > kCarOffMs;
-    if (!carOff) g_summaryDismissed = false;
+    ParkingTimer::Input parking;
+    parking.nowMs = millis();
+    parking.carHeard = state.powertrain_seen;
+    parking.carHeardMs = state.powertrain_ms;
+    parking.trip = HybridStats::getSnapshot().distanceKm >= kSummaryMinKm;
+    parking.press = anyInput;
+    // Still open when this update began: the press that closed it is its own.
+    parking.hold = maintenanceWasShown || MaintenanceUi::shown();
+    parking.mayPark = !state.usb_dump && Maintenance::mayRestart();
+    const ParkingTimer::State parkingState = g_parkingTimer.update(parking);
+    const bool carOff = g_parkingTimer.carOff();
+    g_parkingDue = parkingState == ParkingTimer::State::Park;
 
     // The LEDs say goodbye once per switch-off, trip or no trip. They run off
     // the radio's USB, which may lose power at once: then it is never seen,
     // and that is fine. Back on before the board goes down, they return to
-    // the scene.
-    if (carOff && !g_farewellSent) {
+    // the scene. Parking without the car ever on (woken up with BOOT) is a
+    // goodbye too: they came on with the cockpit.
+    const bool goodbye = carOff || g_parkingDue;
+    if (goodbye && !g_farewellSent) {
         g_farewellSent = true;
         AmbientControl::farewell();
-    } else if (!carOff && g_farewellSent) {
+    } else if (!goodbye && g_farewellSent) {
         g_farewellSent = false;
         AmbientControl::select(AmbientControl::scene());
     }
 
     // Low beam on = dark, for this car (no AUTO position, never driven with
     // the lights on by day); AmbientControl holds it 2.5 s before believing it.
-    AmbientControl::setHeadlights(state.low_beam);
+    // With the car off the bus says off whatever the stalk's position: night
+    // stays night, or the trip summary would come up at full brightness.
+    AmbientControl::setHeadlights(carOff ? AmbientControl::night() : state.low_beam);
     AmbientControl::tick();
 
-    bool wantSummary = carOff && !g_summaryDismissed && !MaintenanceUi::shown() &&
-                       HybridStats::getSnapshot().distanceKm >= kSummaryMinKm;
+    const bool wantSummary = parkingState == ParkingTimer::State::Recap;
     if (wantSummary && !g_summaryShown) {
         AmbientUi::hide(); // the summary outranks the LED screen
         SummaryUi::show();
     } else if (!wantSummary && g_summaryShown) {
-        SummaryUi::hide(); // dismissed, or the car came back on: the trip goes on
+        SummaryUi::hide(); // over, or the car came back on: the trip goes on
     }
     g_summaryShown = wantSummary;
 
@@ -410,5 +425,7 @@ void update(const VehicleState &state) {
     // Last, so its picture of the screen behind it is of this update's.
     greet(greeting);
 }
+
+bool parkingDue() { return g_parkingDue; }
 
 } // namespace AppUi
