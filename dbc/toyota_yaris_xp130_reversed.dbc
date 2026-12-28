@@ -83,18 +83,24 @@ BO_ 1568 SEATS_DOORS: 8 XXX
 
 CM_ BO_ 1568 "CONFIRMED PRESENT, plausible (seatbelt toggles 0/1); doors never opened during this particular drive so DOOR_OPEN_* only show constant 0 in this log (not independently validated, but the message/bit layout is inherited verbatim from opendbc).";
 
+BO_ 1571 REMOTE_FEEDBACK: 8 XXX
+ SG_ LOCKED_LIGHT : 61|1@0+ (1,0) [0|1] "" XXX
+ SG_ UNLOCKED_LIGHT : 62|1@0+ (1,0) [0|1] "" XXX
+
+CM_ BO_ 1571 "CONFIRMED, car off. Flashes the hazards after a press of the remote: once for LOCKED_LIGHT, twice for UNLOCKED_LIGHT. re/docs/keyless_entry.md";
+
 BO_ 1585 REMOTE: 8 XXX
  SG_ PRESSED : 26|2@0+ (1,0) [0|3] "" XXX
  SG_ PRESS_COUNT : 44|2@0+ (1,0) [0|3] "" XXX
 
-CM_ BO_ 1585 "Only when the remote is pressed, car off. re/docs/door_lock_test.md";
+CM_ BO_ 1585 "CONFIRMED. Only when the remote is pressed, car off. Sending it locks and unlocks the car. re/docs/keyless_entry.md";
 CM_ SG_ 1585 PRESSED "1 lock, 2 unlock, 0 released.";
 
 BO_ 1592 DOOR_LOCKS: 8 XXX
  SG_ LOCK_STATUS_CHANGED : 15|1@0+ (1,0) [0|1] "" XXX
  SG_ UNLOCKED : 20|5@0+ (1,0) [0|31] "" XXX
 
-CM_ SG_ 1592 UNLOCKED "CONFIRMED. byte2 low 5 bits: 0x1F all unlocked, 0 all locked, seen following three lock/unlock rounds (re/docs/door_lock_test.md); 0x1E and 0x01 for a moment in between, so one bit is a door that goes first. ~1Hz and on change.";
+CM_ SG_ 1592 UNLOCKED "CONFIRMED. byte2 low 5 bits: 0x1F all unlocked, 0 all locked, seen following three lock/unlock rounds (re/docs/keyless_entry.md); 0x1E and 0x01 for a moment in between, so one bit is a door that goes first. ~1Hz and on change.";
 
 BO_ 921 PCM_CRUISE_SM: 8 XXX
  SG_ MAIN_ON : 4|1@0+ (1,0) [0|1] "" XXX

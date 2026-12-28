@@ -36,7 +36,9 @@ See [`capture_survey.md`](capture_survey.md) for the signals added by the sweep 
 | HV battery current | `0x49D` | `BATTERY_CURRENT` | `byte2` signed `* 2` = A, positive = discharge (scale derived from energy balance) |
 | CHG/ECO/PWR indicator | `0x247` | `HSI_VALUE` / `HSI_ZONE` | % of gauge scale; **the sign comes from `HSI_ZONE`, not from byte[1]** — zone 12 = PWR side, byte[1] unsigned (sweeps past 155 at full throttle), zone 15 = CHG side, byte[1] two's complement clamped at -100 (raw 156), zones 4/6 = zero. The two sides' raw ranges overlap, so inferring the sign from byte[1] alone flips full PWR into full CHG. Display halves the raw value on the PWR side (PWR% = raw/2, CHG unchanged) — the ECO/PWR boundary is only the midpoint of the real gauge's PWR sweep, not its top. See `signal_findings.md` |
 | Turn signals | `0x614` | `TURN_SIGNALS` | 2-bit enum (+ hazard bit) |
-| Door locks | `0x638` | `UNLOCKED` | byte 2, low 5 bits: `1f` unlocked, `00` locked; see `door_lock_test.md` |
+| Door locks | `0x638` | `UNLOCKED` | byte 2, low 5 bits: `1f` unlocked, `00` locked; see [`keyless_entry.md`](keyless_entry.md) |
+| Remote | `0x631` | `PRESSED` / `PRESS_COUNT` | only when it is pressed, car off: 1 lock, 2 unlock; the count goes 0 to 3 |
+| Hazards for the remote | `0x623` | `LOCKED_LIGHT` / `UNLOCKED_LIGHT` | byte 7, `20` and `40` |
 | Odometer (total) | `0x611` | `ODOMETER` | 20-bit, km/miles unit flag — NOT remaining range |
 | Parking / low / high beam | `0x622` | `PARKING_LIGHT` / `LOW_BEAM` / `HIGH_BEAM` | bits 28/29/30 (byte3 bits 4/5/6). Confirmed on the car 2026-12-04 by sweeping the stalk off → parking → low → high → flash, payload logged on every change (`signal_findings.md`): parking sets 28, low 28+29, high 28+29+30; flash-to-pass sets 30 like high beam; fog/AHB not exercised. The cockpit reads `LOW_BEAM` as "dark" (ambient-LED night level, dimmed backlight) |
 | ~~Ambient/outside temperature~~ (wrong: read 27 °C at a real 7 °C, see `capture_survey.md`) | `0x442` | `AMBIENT_TEMP` | `byte0 - 40` = °C, scale confirmed against real readings; not shown on the cluster (outside air temp, not engine/coolant temp) |

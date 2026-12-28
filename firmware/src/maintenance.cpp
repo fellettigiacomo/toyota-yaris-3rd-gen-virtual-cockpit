@@ -5,7 +5,6 @@
 #include "ambient_link.h"
 #include "ambient_scenes.h"
 #include "ambient_wled_files.h"
-#include "door_test.h"
 #include "profiles.h"
 
 #include <Arduino.h>
@@ -60,7 +59,6 @@ char g_wledSsid[33] = {};
 char g_wledPass[65] = {};
 char g_wledHash[16] = {};
 
-bool g_doorsUsed = false;  // the door lock test has been open on a page since the start
 bool g_reopen = false;     // this boot came from an update or an upload
 bool g_rolledBack = false; // ... and the bootloader went back to the old build
 bool g_firstSession = true;
@@ -424,57 +422,6 @@ void handleProfileDelete() {
     sendOk();
 }
 
-// The door lock test (door_test.h): its state, and the log from `from` on.
-void handleDoors() {
-    touch();
-    g_doorsUsed = true;
-    constexpr size_t kChunk = 4096;
-    char *buf = static_cast<char *>(ps_malloc(kChunk + 1));
-    if (!buf) return sendError(500, "Out of memory.");
-    uint32_t from = strtoul(g_server.arg("from").c_str(), nullptr, 10);
-    size_t len = DoorTest::readLog(from, buf, kChunk);
-    buf[len] = '\0';
-    DoorTest::Snapshot d = DoorTest::snapshot();
-    const char *activity = d.activity == DoorTest::Activity::Armed     ? "armed"
-                           : d.activity == DoorTest::Activity::Sending ? "sending"
-                                                                       : "idle";
-    String j = "{";
-    j += "\"activity\":" + jsonString(activity);
-    j += ",\"command\":" + jsonString(DoorTest::name(d.command));
-    j += ",\"sending\":" + jsonString(d.sending);
-    j += ",\"armedFor\":" + String(d.armedForS);
-    j += ",\"heard\":" + String(d.heard ? "true" : "false");
-    j += ",\"awake\":" + String(d.awake ? "true" : "false");
-    j += ",\"stateFor\":" + String(d.stateS);
-    j += ",\"parked\":" + String(d.parked ? "true" : "false");
-    j += ",\"locks\":" + String(d.locks);
-    j += ",\"doors\":" + String(d.doors);
-    j += ",\"from\":" + String(from);
-    j += ",\"next\":" + String(from + len);
-    j += ",\"log\":" + jsonString(buf);
-    j += "}";
-    free(buf);
-    sendJson(200, j);
-}
-
-void handleDoorsCommand() {
-    touch();
-    String cmd = g_server.arg("command");
-    if (cmd == "cancel") {
-        DoorTest::cancel();
-        return sendOk();
-    }
-    const DoorTest::Command *command = nullptr;
-    for (const DoorTest::Command &c : DoorTest::kCommands) {
-        if (cmd == DoorTest::name(c)) command = &c;
-    }
-    if (!command) return sendError(400, "No such command.");
-    int after = argInt("after", 0);
-    const char *err = after < 0 ? "Not a delay." : DoorTest::request(*command, after);
-    if (err) return sendError(409, err);
-    sendOk();
-}
-
 void handleExit() {
     touch();
     sendOk();
@@ -579,8 +526,6 @@ void setupRoutes() {
     g_server.on("/api/profiles", HTTP_GET, handleProfiles);
     g_server.on("/api/profile", HTTP_POST, handleProfileSave);
     g_server.on("/api/profile/delete", HTTP_POST, handleProfileDelete);
-    g_server.on("/api/doors", HTTP_GET, handleDoors);
-    g_server.on("/api/doors", HTTP_POST, handleDoorsCommand);
     g_server.onNotFound(handleNotFound);
 }
 
@@ -960,10 +905,7 @@ bool session() {
             }
         }
         if (stopping()) return false;
-        if (DoorTest::busy()) touch(); // an armed request may be half an hour away
-        // During the door lock test the cockpit may be locked inside the car, with
-        // nobody to open maintenance again.
-        if (millis() - g_lastActivityMs >= (g_doorsUsed ? MAINT_IDLE_CLOSE_DOORS_MS : MAINT_IDLE_CLOSE_MS)) {
+        if (millis() - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS) {
             Serial.println("[maint] idle: closing");
             g_stopReq = true;
             return false;
@@ -977,12 +919,10 @@ void maintTask(void *) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         Serial.println("[maint] open");
         AmbientLink::pause();
-        DoorTest::open();
         while (session()) {
             closeNetwork();
             vTaskDelay(pdMS_TO_TICKS(300)); // let the page show its answer first
         }
-        DoorTest::close();
         closeNetwork();
         AmbientLink::resume(false);
         setPhase(Phase::Off);
@@ -1031,7 +971,6 @@ bool reopenAfterBoot() { return g_reopen; }
 void start() {
     if (!g_task || g_running) return;
     g_stopReq = false;
-    g_doorsUsed = false;
     g_requests = kNone;
     g_running = true;
     setPhase(Phase::Connecting); // at once, so the screen has something to show
