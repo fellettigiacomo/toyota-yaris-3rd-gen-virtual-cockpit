@@ -12,6 +12,7 @@
 
 #include <Arduino.h>
 #include "app_config.h"
+#include "board.h"
 #include "can_decoder.h"
 #include "display_driver.h"
 #include "usb_dump.h"
@@ -29,6 +30,7 @@ void setup() {
     Serial.println("[main] DEMO_FAKE_DATA build -- no CAN/vehicle connection needed");
 #endif
 
+    Board::begin(); // before the display and the IMU, both started by the LVGL task
     // Before the LVGL task, which ticks it from AppUi::update().
     AmbientControl::begin();
     // Before the LVGL task too: AppUi asks it at once whether to reopen, and

@@ -2,11 +2,14 @@
 
 #include <cstdint>
 
-// Pin mapping for the Waveshare ESP32-S3-Touch-LCD-3.49, board silkscreen "Rev1.1".
+// Pin mapping for the Waveshare ESP32-S3-Touch-LCD-3.49, board silkscreen "Rev1.1",
+// which is what Waveshare calls the V2 of this board. The few lines the V1 has
+// somewhere else are together below; src/board.cpp tells the two apart at boot.
 // Onboard peripheral pins (display/RTC/SD) were extracted from Waveshare's own
 // official example code (github.com/waveshareteam/ESP32-S3-Touch-LCD-3.49,
 // Examples/Arduino/09_LVGL_V8_Test/user_config.h, 02_I2C_PCF85063/rtc_bsp.cpp,
-// 04_SD_Card/sdcard_bsp.cpp) rather than guessed.
+// 04_SD_Card/sdcard_bsp.cpp; for the V2, the same files in
+// github.com/waveshareteam/ESP32-S3-Touch-LCD-3.49-V2) rather than guessed.
 //
 // The CAN transceiver pins were chosen from the 22-pin expansion header GPIOs
 // actually confirmed present on the user's board (photographed silkscreen):
@@ -30,22 +33,34 @@ constexpr int PIN_LCD_QSPI_D0   = 11;
 constexpr int PIN_LCD_QSPI_D1   = 12;
 constexpr int PIN_LCD_QSPI_D2   = 13;
 constexpr int PIN_LCD_QSPI_D3   = 14;
-constexpr int PIN_LCD_RESET     = 21;
-constexpr int PIN_LCD_BACKLIGHT = 8;
 
 constexpr int LCD_PANEL_NATIVE_WIDTH  = 172; // physical panel width (portrait)
 constexpr int LCD_PANEL_NATIVE_HEIGHT = 640; // physical panel height (portrait)
 constexpr int LCD_ROTATION = 1;              // rotate to landscape 640x172 for the UI
 
-// --- Shared sensor I2C bus (PCF85063 RTC + QMI8658 IMU) ---
-// The IMU half is live: src/imu.cpp drives the QMI8658's accelerometer over
-// Wire1 for the G-meter screen. The RTC is still unread. This is a
-// *different* I2C bus from the capacitive touch controller below, which
-// touch_nav.cpp owns via Wire.
+// --- Display lines that moved between the board's two versions ---
+// From the schematics in Waveshare's two repositories:
+//                                  V1              V2 ("Rev1.1")
+//   backlight dimming              GPIO8           GPIO42
+//   I/O expander's interrupt       GPIO42          GPIO8
+//   panel reset                    GPIO21          expander pin 5
+//   panel TE (it drives this one)  expander pin 5  GPIO21
+// Ask src/board.h for the ones to use, never these.
+constexpr int PIN_V1_LCD_BACKLIGHT = 8;
+constexpr int PIN_V2_LCD_BACKLIGHT = 42;
+constexpr int PIN_V1_LCD_RESET = 21;
+
+// --- Shared sensor I2C bus (PCF85063 RTC + QMI8658 IMU + TCA9554 expander) ---
+// src/board.cpp starts it (Wire1) and uses the I/O expander, for the
+// backlight's enable; src/imu.cpp drives the QMI8658's accelerometer for the
+// G-meter screen. The RTC is still unread. This is a *different* I2C bus from
+// the capacitive touch controller below, which touch_nav.cpp owns via Wire.
 constexpr int PIN_SENSOR_I2C_SDA = 47;
 constexpr int PIN_SENSOR_I2C_SCL = 48;
 constexpr uint8_t I2C_ADDR_RTC_PCF85063 = 0x51;
 constexpr uint8_t I2C_ADDR_IMU_QMI8658 = 0x6B;
+constexpr uint8_t I2C_ADDR_EXPANDER_TCA9554 = 0x20;
+constexpr int EXIO_BACKLIGHT_EN = 1; // on the expander: the backlight driver's enable, high = on
 
 // --- Capacitive touch (AXS15231B, same die as the display panel) ---
 // Read directly over I2C via touch_nav.cpp (plain Arduino Wire, not the

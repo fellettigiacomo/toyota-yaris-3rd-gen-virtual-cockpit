@@ -21,7 +21,8 @@ struct Sample {
     float az = 0.0f;
 };
 
-// Brings the accelerometer up. Safe to call with no chip attached: present()
+// Brings the accelerometer up, on the bus Board::begin() has started. Safe to
+// call with no chip attached: present()
 // then stays false and read() only ever returns invalid samples, which the
 // G-meter screen reports as "NO SENSOR" rather than as a genuine zero g.
 void begin();

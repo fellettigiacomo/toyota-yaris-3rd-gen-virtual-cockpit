@@ -12,7 +12,8 @@
 //
 // Note the bus: the IMU sits on the board's SENSOR I2C bus (GPIO47/48,
 // shared with the PCF85063 RTC), which is a DIFFERENT bus from the touch
-// controller's (GPIO17/18). touch_nav.cpp owns Wire; this owns Wire1. The
+// controller's (GPIO17/18). touch_nav.cpp owns Wire; board.cpp starts Wire1
+// and shares it with this, from the same task once the cockpit is up. The
 // vendored src/i2c_bsp.c also describes this bus, but nothing calls its
 // i2c_master_Init() -- it is reference material, not a live driver, so
 // there is no second master to collide with here.
@@ -121,8 +122,6 @@ bool configure() {
 } // namespace
 
 void begin() {
-    Wire1.begin(PIN_SENSOR_I2C_SDA, PIN_SENSOR_I2C_SCL);
-    Wire1.setClock(400000);
     g_lastProbeMs = millis();
     g_present = configure();
 }

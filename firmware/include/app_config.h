@@ -73,11 +73,11 @@ constexpr const char *AMBIENT_WLED_SSID = "YARIS";
 constexpr int TASK_PRIO_AMBIENT = 3;
 constexpr int CORE_AMBIENT = 1;
 
-// Display backlight (LEDC PWM on PIN_LCD_BACKLIGHT, 8-bit duty: 255 = the
-// full-on HIGH the panel ran at before). Dimmed at night, i.e. once
-// AmbientControl::night() says the low beam has been on long enough.
-constexpr int BACKLIGHT_DUTY_DAY = 255;
-constexpr int BACKLIGHT_DUTY_NIGHT = 64;
+// Display backlight (src/backlight.h), in % of full brightness. Dimmed at
+// night, i.e. once AmbientControl::night() says the low beam has been on long
+// enough.
+constexpr int BACKLIGHT_PCT_DAY = 100;
+constexpr int BACKLIGHT_PCT_NIGHT = 25;
 constexpr uint32_t BACKLIGHT_FADE_MS = 1500;
 
 // Maintenance mode (src/maintenance.cpp): OTA updates and the settings page.

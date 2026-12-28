@@ -104,7 +104,8 @@ the phone when there is no internet.
 
 ## Hardware
 
-- Waveshare ESP32-S3-Touch-LCD-3.49 (640×172 strip, onboard QMI8658 IMU)
+- Waveshare ESP32-S3-Touch-LCD-3.49 (640×172 strip, onboard QMI8658 IMU), V1
+  or V2 (`Rev1.1` on the board): the firmware tells them apart
 - SN65HVD230 CAN transceiver — wiring in
   [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md)
 - Steering-wheel buttons: not on the CAN bus, so the radio's SW2 wire goes to

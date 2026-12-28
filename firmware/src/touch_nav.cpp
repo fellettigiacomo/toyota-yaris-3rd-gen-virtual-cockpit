@@ -29,9 +29,8 @@
 //
 // No reset/interrupt GPIO is toggled here: user_config.h's
 // EXAMPLE_PIN_NUM_TOUCH_RST/_INT are both -1 on this board -- the touch
-// die shares the panel's physical reset line (PIN_LCD_RESET), already
-// toggled by display_driver.cpp's initPanel() before this module's begin()
-// runs.
+// die shares the panel's reset, which display_driver.cpp's initPanel() takes
+// care of before this module's begin() runs.
 namespace TouchNav {
 
 namespace {

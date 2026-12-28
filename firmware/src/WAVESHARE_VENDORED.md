@@ -1,7 +1,7 @@
 # Vendored from Waveshare's official example
 
-`axs15231b/`, `touch/`, `lcd_bl_bsp/`, `i2c_bsp.c`, `i2c_bsp.h`, and
-`user_config.h` in this directory are copied verbatim (not hand-retyped) from
+`axs15231b/`, `touch/`, `i2c_bsp.c`, `i2c_bsp.h`, and `user_config.h` in
+this directory are copied verbatim (not hand-retyped) from
 Waveshare's official ESP32-S3-Touch-LCD-3.49 example bundle
 (`Arduino/10_LVGL_V9_Test/src/`, plus its `user_config.h`) -- the same
 hardware this board's `board_pins.h` cites.
@@ -25,10 +25,12 @@ byte-for-byte (read, not called -- see that file's header comment for why:
 mainly to avoid depending on the exact `esp_lcd_panel_io_i2c` API shape of
 whatever ESP-IDF minor version this Arduino core pins, which has changed
 across IDF releases, unlike `Wire`). `user_config.h` is only needed to
-satisfy `i2c_bsp.c` and `lcd_bl_bsp/lcd_bl_pwm_bsp.c`'s own `#include`; this
-project's actual pin/task config lives in `include/board_pins.h` and
-`include/app_config.h`, not here -- the two headers don't conflict (checked:
-no shared macro names appear in translation units that include both).
+satisfy `i2c_bsp.c`'s own `#include`; this project's actual pin/task config
+lives in `include/board_pins.h` and `include/app_config.h`, not here -- the
+two headers don't conflict (checked: no shared macro names appear in
+translation units that include both). It has the pins of the V1 board; the
+backlight and the panel's reset are elsewhere on the V2, which `board.cpp`
+deals with.
 
 Do not hand-edit these files piecemeal; if Waveshare updates their example,
 re-copy wholesale from the new version instead of patching around drift.

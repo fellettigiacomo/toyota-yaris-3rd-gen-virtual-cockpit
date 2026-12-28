@@ -1,4 +1,6 @@
 #include "display_driver.h"
+#include "backlight.h"
+#include "board.h"
 #include "board_pins.h"
 #include "app_config.h"
 #include "can_decoder.h"
@@ -8,7 +10,6 @@
 #include "touch_nav.h"
 #include "g_meter.h"
 #include "axs15231b/esp_lcd_axs15231b.h"
-#include "lcd_bl_bsp/lcd_bl_pwm_bsp.h"
 #include "ambient_control.h"
 
 #include <Arduino.h>
@@ -26,9 +27,8 @@
 #include "esp_lcd_panel_vendor.h"
 
 // Drives the AXS15231B over QSPI via ESP-IDF's esp_lcd component + Waveshare's
-// own panel driver (ported verbatim into src/axs15231b/, src/touch/,
-// src/lcd_bl_bsp/ from their official 09_LVGL_V8_Test/10_LVGL_V9_Test
-// examples), NOT Arduino_GFX.
+// own panel driver (ported verbatim into src/axs15231b/ and src/touch/ from
+// their official 09_LVGL_V8_Test/10_LVGL_V9_Test examples), NOT Arduino_GFX.
 //
 // Why: this panel, in QSPI mode, has no row-seek command -- panel_axs15231b
 // _draw_bitmap() deliberately never sends RASET when use_qspi_interface=1.
@@ -76,24 +76,12 @@ lv_color_t *g_buf2 = nullptr;
 esp_timer_handle_t g_tickTimer = nullptr;
 std::atomic<bool> g_buffersReady{false};
 
-// --- Backlight ---
-// LEDC PWM through Waveshare's own helper (src/lcd_bl_bsp/). HIGH lights the
-// panel -- the plain digitalWrite(HIGH) this replaced ran it at full -- so
-// the duty is the brightness. Night dims it, with a linear fade stepped once
-// per UI sync so the change never jumps.
-int g_backlightDuty = BACKLIGHT_DUTY_DAY;
-
+// Night dims the backlight. Called once per UI sync, and a fade takes one step
+// each time, so the change never jumps.
 void backlightFollow(bool night) {
-    const int target = night ? BACKLIGHT_DUTY_NIGHT : BACKLIGHT_DUTY_DAY;
-    if (g_backlightDuty == target) return;
-    int step = (BACKLIGHT_DUTY_DAY - BACKLIGHT_DUTY_NIGHT) * static_cast<int>(UI_SYNC_INTERVAL_MS) /
-               static_cast<int>(BACKLIGHT_FADE_MS);
-    if (step < 1) step = 1;
-    int delta = target - g_backlightDuty;
-    if (delta > step) delta = step;
-    if (delta < -step) delta = -step;
-    g_backlightDuty += delta;
-    setUpduty(static_cast<uint16_t>(g_backlightDuty));
+    constexpr float kStep =
+        static_cast<float>(BACKLIGHT_PCT_DAY - BACKLIGHT_PCT_NIGHT) * UI_SYNC_INTERVAL_MS / BACKLIGHT_FADE_MS;
+    Backlight::fade(night ? BACKLIGHT_PCT_NIGHT : BACKLIGHT_PCT_DAY, kStep);
 }
 
 bool IRAM_ATTR onColorTransDone(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *, void *) {
@@ -155,21 +143,25 @@ void clearPanelRam() {
     heap_caps_free(black);
 }
 
+void resetPanel() {
+    // The V2 has no line to pulse: there the panel comes out of its own reset
+    // at power-up.
+    const int pin = Board::panelResetPin();
+    if (pin < 0) return;
+    // The V1's own reset pulse, as in Waveshare's example.
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, HIGH);
+    vTaskDelay(pdMS_TO_TICKS(30));
+    digitalWrite(pin, LOW);
+    vTaskDelay(pdMS_TO_TICKS(250));
+    digitalWrite(pin, HIGH);
+    vTaskDelay(pdMS_TO_TICKS(30));
+}
+
 void initPanel() {
     // Created here rather than in initLvgl(): clearPanelRam() below already
     // waits on it, through the same on_color_trans_done callback.
     g_flushSem = xSemaphoreCreateBinary();
-
-    // Drives PIN_LCD_BACKLIGHT (EXAMPLE_PIN_NUM_BK_LIGHT in user_config.h, the same GPIO 8).
-    lcd_bl_pwm_bsp_init(static_cast<uint16_t>(g_backlightDuty));
-
-    gpio_config_t rstConf = {};
-    rstConf.intr_type = GPIO_INTR_DISABLE;
-    rstConf.mode = GPIO_MODE_OUTPUT;
-    rstConf.pin_bit_mask = (1ULL << PIN_LCD_RESET);
-    rstConf.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    rstConf.pull_up_en = GPIO_PULLUP_ENABLE;
-    ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&rstConf));
 
     spi_bus_config_t busConf = {};
     busConf.data0_io_num = PIN_LCD_QSPI_D0;
@@ -208,18 +200,13 @@ void initPanel() {
     vendorConf.flags.use_qspi_interface = 1;
 
     esp_lcd_panel_dev_config_t panelConf = {};
-    panelConf.reset_gpio_num = -1; // reset is done manually below, not via the panel driver
+    panelConf.reset_gpio_num = -1; // no pin for the driver's own reset: see resetPanel()
     panelConf.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
     panelConf.bits_per_pixel = 16;
     panelConf.vendor_config = &vendorConf;
     ESP_ERROR_CHECK(esp_lcd_new_panel_axs15231b(panelIo, &panelConf, &g_panel));
 
-    ESP_ERROR_CHECK(gpio_set_level(static_cast<gpio_num_t>(PIN_LCD_RESET), 1));
-    vTaskDelay(pdMS_TO_TICKS(30));
-    ESP_ERROR_CHECK(gpio_set_level(static_cast<gpio_num_t>(PIN_LCD_RESET), 0));
-    vTaskDelay(pdMS_TO_TICKS(250));
-    ESP_ERROR_CHECK(gpio_set_level(static_cast<gpio_num_t>(PIN_LCD_RESET), 1));
-    vTaskDelay(pdMS_TO_TICKS(30));
+    resetPanel();
     ESP_ERROR_CHECK(esp_lcd_panel_init(g_panel));
 
     clearPanelRam();
