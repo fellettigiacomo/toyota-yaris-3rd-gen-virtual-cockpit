@@ -23,13 +23,11 @@ namespace {
 // 0x770 in re/data/logs/usb_20261117_065425.log.
 constexpr uint8_t kEcuBody = 0x40;
 constexpr uint8_t kSidIoControl = 0x30;
-constexpr uint8_t kSidSupported = 0xA8;
 constexpr uint8_t kSidNegative = 0x7F;
 constexpr uint8_t kSidPositiveOffset = 0x40;
 constexpr uint8_t kNrcResponsePending = 0x78;
 
 enum class Kind : uint8_t {
-    Read, // moves nothing
     Locks,
     On,  // lights; in a list of ops always followed by its Off
     Off, // the only one sent whatever the car is doing
@@ -50,44 +48,22 @@ constexpr Request kLock = {
 constexpr Request kUnlock = {
     "unlock (0x40)", Kind::Locks, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x11, 0x00, 0x40, 0x00, 0x00}};
 
-// The search for the hazards. The previous Yaris (XP9) has them as local ID
-// 0x14, bit 0x40; this car refused that on 2026-12-27, in the short form (05).
-// The same source has the turn signal relays, right and left, as 0x15, second
-// byte, bits 0x20 and 0x10. Which length a car wants, 05 or 06, varies.
-constexpr Request kHazardOn = {
-    "try 1: hazards, 14", Kind::On, 0x750, {kEcuBody, 0x06, kSidIoControl, 0x14, 0x00, 0x40, 0x00, 0x00}};
-constexpr Request kHazardOff = {
-    "try 1 off", Kind::Off, 0x750, {kEcuBody, 0x06, kSidIoControl, 0x14, 0x00, 0x00, 0x00, 0x00}};
+// The turn signal relays, right 0x20 and left 0x10. Seen to work on 2026-12-28,
+// though the ECU does not list these two bits among those it has; refused with
+// length 06. By itself the ECU is said to drop a control after 5 s.
 constexpr Request kTurnOn = {
-    "try 2: both turn signals, 15", Kind::On, 0x750, {kEcuBody, 0x06, kSidIoControl, 0x15, 0x00, 0x00, 0x30, 0x00}};
+    "turn signals on", Kind::On, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x15, 0x00, 0x00, 0x30, 0x00}};
 constexpr Request kTurnOff = {
-    "try 2 off", Kind::Off, 0x750, {kEcuBody, 0x06, kSidIoControl, 0x15, 0x00, 0x00, 0x00, 0x00}};
-constexpr Request kTurnShortOn = {
-    "try 3: as 2, short form", Kind::On, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x15, 0x00, 0x00, 0x30, 0x00}};
-constexpr Request kTurnShortOff = {
-    "try 3 off", Kind::Off, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x15, 0x00, 0x00, 0x00, 0x00}};
+    "turn signals off", Kind::Off, 0x750, {kEcuBody, 0x05, kSidIoControl, 0x15, 0x00, 0x00, 0x00, 0x00}};
 // What the smart key ECU says when the remote is pressed, on other Toyotas
 // (opendbc, CERTIFICATION_ECU): "feedback light" bits for locked and unlocked.
 // This car sends the same frame once a second, with nothing but the 19 in it;
-// byte 1, 0x80, is how all of these say "just changed".
+// byte 1, 0x80, is how all of these say "just changed". On 2026-12-28, car on
+// and the driver's door open, "unlock" flashed the hazards and "lock" did not.
 constexpr Request kRemoteLock = {
-    "try 4: as the remote, lock", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20}};
+    "remote's message, lock", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20}};
 constexpr Request kRemoteUnlock = {
-    "try 5: as the remote, unlock", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40}};
-// Local ID 0 answers which IDs can be controlled, one bit each from 0x01 up.
-constexpr Request kControls = {
-    "list of controls", Kind::Read, 0x750, {kEcuBody, 0x02, kSidIoControl, 0x00, 0x00, 0x00, 0x00, 0x00}};
-// Which bits of one control exist. Pieced together: the XP9 answers A8 02 with
-// all of them, and in that log the radio asks this car for its settings, A8 03
-// on the XP9, one ID at a time as A8 13 <id>.
-constexpr Request bitsOf(uint8_t control) {
-    return {"bits of a control", Kind::Read, 0x750,
-            {kEcuBody, 0x03, kSidSupported, 0x12, control, 0x00, 0x00, 0x00}};
-}
-constexpr Request kBits[] = {bitsOf(0x06), bitsOf(0x07), bitsOf(0x11), bitsOf(0x12), bitsOf(0x13), bitsOf(0x14),
-                             bitsOf(0x15), bitsOf(0x16), bitsOf(0x17), bitsOf(0x18), bitsOf(0x19), bitsOf(0x1A)};
-// "Go on" with an answer longer than a frame, as the radio sends it.
-constexpr uint8_t kFlowControl[8] = {kEcuBody, 0x30, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+    "remote's message, unlock", Kind::Event, 0x623, {0x19, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40}};
 
 constexpr uint32_t kIdSpeed = 0x0B4;
 constexpr uint32_t kIdGear = 0x127;
@@ -106,8 +82,10 @@ constexpr int64_t kReplyTimeoutUs = 700 * kMs;
 constexpr int64_t kRetryPauseUs = 200 * kMs;
 constexpr int64_t kWatchUs = 2 * kSec; // for 0x638 (1 Hz) to report the outcome
 constexpr int64_t kPublishUs = 200 * kMs;
-constexpr int64_t kTryUs = 2 * kSec; // lights on; long enough to see them blink more than once
-constexpr int64_t kBetweenTriesUs = 1500 * kMs;
+constexpr int64_t kFlashUs = 500 * kMs;
+constexpr int64_t kBetweenFlashesUs = 400 * kMs;
+constexpr int64_t kTryUs = 2 * kSec; // long enough to tell a blink from a steady light
+constexpr int64_t kBetweenTriesUs = 4 * kSec;
 constexpr uint8_t kMaxLinesPerId = 12;
 constexpr int kMaxAttempts = 3; // the first frame may only wake the car up
 
@@ -117,17 +95,15 @@ struct Op {
     int64_t holdUs; // before the next one
 };
 
-constexpr Op kOpsLock[] = {{&kLock, 0}};
-constexpr Op kOpsUnlock[] = {{&kUnlock, 0}};
+// The hazards as the remote does them: once for locked, twice for unlocked.
+constexpr Op kOpsLock[] = {{&kLock, 0}, {&kTurnOn, kFlashUs}, {&kTurnOff, 0}};
+constexpr Op kOpsUnlock[] = {{&kUnlock, 0},
+                             {&kTurnOn, kFlashUs},
+                             {&kTurnOff, kBetweenFlashesUs},
+                             {&kTurnOn, kFlashUs},
+                             {&kTurnOff, 0}};
 constexpr Op kOpsHazards[] = {
-    {&kControls, 0},
-    {&kBits[0], 0}, {&kBits[1], 0}, {&kBits[2], 0}, {&kBits[3], 0}, {&kBits[4], 0}, {&kBits[5], 0},
-    {&kBits[6], 0}, {&kBits[7], 0}, {&kBits[8], 0}, {&kBits[9], 0}, {&kBits[10], 0}, {&kBits[11], 0},
-    {&kHazardOn, kTryUs}, {&kHazardOff, kBetweenTriesUs},
-    {&kTurnOn, kTryUs}, {&kTurnOff, kBetweenTriesUs},
-    {&kTurnShortOn, kTryUs}, {&kTurnShortOff, kBetweenTriesUs},
-    {&kRemoteLock, 2 * kTryUs}, {&kRemoteUnlock, kTryUs},
-};
+    {&kTurnOn, kTryUs}, {&kTurnOff, kBetweenTriesUs}, {&kRemoteLock, kBetweenTriesUs}, {&kRemoteUnlock, 0}};
 
 // --- shared between the two tasks ----------------------------------------------
 std::atomic<bool> g_open{false};
@@ -201,10 +177,7 @@ struct Session {
     int attempt = 0;
     bool transmitting = false;
     bool acked = false;
-    bool lightsOn = false;    // "on" went out, and "off" has not got through yet
-    bool longAnswer = false;  // the first frame of one is in...
-    bool flowControl = false; // ... and wants its "go on"
-    uint8_t firstBits = 0;    // what that frame had of them
+    bool lightsOn = false; // "on" went out, and "off" has not got through yet
     int64_t startedUs = 0;
     int64_t deadlineUs = 0;
     Frame locksBefore;
@@ -275,35 +248,18 @@ bool parked(int64_t now) {
     return true;
 }
 
-void logControls(const uint8_t *bits) {
-    char list[32 * 3 + 1] = "";
-    int n = 0;
-    for (int i = 0; i < 31; i++) // the 32nd only says that there are more IDs, above 0x20
-        if (bits[i / 8] & (0x80 >> (i % 8))) n += snprintf(list + n, sizeof(list) - n, " %02x", i + 1);
-    logf("  controls:%s (11 = door locks)", n ? list : " none");
-}
-
 void checkReply(uint32_t id, uint8_t len, const uint8_t *d) {
     Session &s = *g_session;
     if (s.step != Step::WaitAck && s.step != Step::WaitReply) return;
     const Request &r = *s.op->request;
     if (id != r.id + 8 || len < 4 || d[0] != kEcuBody) return;
     const uint8_t sid = r.data[2];
-    if (r.data[2] == kSidSupported && len == 8 && (d[1] & 0xF0) == 0x10) {
-        // Eight bytes at most, all that is ever asked for: this and one more frame.
-        if (d[3] != sid + kSidPositiveOffset || d[5] != r.data[4]) return;
-        s.longAnswer = s.flowControl = true;
-        s.firstBits = d[7];
-    } else if (s.longAnswer && len == 8 && d[1] == 0x21) {
-        logf("  control %02x: bits %02x %02x %02x %02x", r.data[4], s.firstBits, d[2], d[3], d[4]);
-        s.reply = Reply::Positive;
-    } else if (d[2] == kSidNegative && d[3] == sid && len >= 5) {
+    if (d[2] == kSidNegative && d[3] == sid && len >= 5) {
         if (d[4] == kNrcResponsePending) return; // the real answer follows
         s.reply = Reply::Negative;
         s.replyNrc = d[4];
     } else if (d[2] == sid + kSidPositiveOffset && d[3] == r.data[3]) {
         s.reply = Reply::Positive;
-        if (&r == &kControls && len == 8) logControls(d + 4);
     }
 }
 
@@ -317,7 +273,6 @@ void beginOp(const Bus &bus, int64_t now) {
     s.attempt = 0;
     s.acked = false;
     s.reply = Reply::None;
-    s.longAnswer = s.flowControl = false;
     attempt(bus, now);
 }
 
@@ -397,7 +352,9 @@ void endOp(const Bus &bus, int64_t now) {
         if (!s.acked) logf("[lights] \"off\" did not get through: check them");
         s.lightsOn = false; // nothing more to be done from here
     }
-    if (s.op + 1 != s.opsEnd && s.acked) {
+    const bool confirmed = kind != Kind::Locks || s.reply == Reply::Positive;
+    if (!confirmed) logf("  not confirmed: no flash");
+    if (s.op + 1 != s.opsEnd && s.acked && confirmed) {
         s.step = Step::Hold;
         s.deadlineUs = now + (kind == Kind::On && !s.lightsOn ? 0 : hold);
         return;
@@ -685,11 +642,6 @@ void tick(const Bus &bus, bool acked, bool busOff) {
         }
     }
     if (s.step == Step::Idle && !s.op) takeMail(now);
-    if (s.flowControl && s.step == Step::WaitReply) {
-        s.flowControl = false;
-        logFrame("[tx] ", s.op->request->id, kFlowControl, 8);
-        bus.send(s.op->request->id, kFlowControl);
-    }
 
     const Step before = s.step;
     step(bus, acked, busOff, now);

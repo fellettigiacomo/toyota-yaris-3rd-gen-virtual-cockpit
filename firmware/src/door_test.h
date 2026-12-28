@@ -18,9 +18,9 @@
 namespace DoorTest {
 
 enum class Command : uint8_t {
-    Lock,
-    Unlock,
-    Hazards, // looks for the hazard lights: asks what can be controlled, then tries
+    Lock,    // then the hazards, once
+    Unlock,  // then twice
+    Hazards, // alone, each way there is to flash them
 };
 
 enum class Activity : uint8_t {
