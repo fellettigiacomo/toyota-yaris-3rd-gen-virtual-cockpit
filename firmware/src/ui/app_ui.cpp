@@ -380,7 +380,7 @@ void update(const VehicleState &state) {
     // Low beam on = dark, for this car (no AUTO position, never driven with
     // the lights on by day); AmbientControl holds it 2.5 s before believing it.
     // With the car off the bus says off whatever the stalk's position: night
-    // stays night, or the trip summary would come up at full brightness.
+    // stays night, or the LEDs would go back to day brightness for the farewell.
     AmbientControl::setHeadlights(carOff ? AmbientControl::night() : state.low_beam);
     AmbientControl::tick();
 

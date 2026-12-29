@@ -89,7 +89,7 @@ The cockpit drives it over ESP-NOW, posing as a WiZmote remote, with no WiFi
 network in between.
 
 - *Car on*: WLED plays its welcome, then the profile's scene.
-- *Low beam on*: the LEDs and the display dim to night brightness.
+- *Low beam on*: the LEDs dim to night brightness. The display does not.
 - *Car off*: the LEDs play a farewell.
 
 The scenes live in [`firmware/ambient/scenes.json`](firmware/ambient/scenes.json).
@@ -122,8 +122,8 @@ the phone when there is no internet.
 - Waveshare ESP32-S3-Touch-LCD-3.49 (640×172 strip, onboard QMI8658 IMU), V1
   or V2 (`Rev1.1` on the board): the firmware tells them apart
 - Power, 5 V on its USB-C: from the radio's USB, which goes off with the car,
-  or, for parking mode, from the permanent 12 V (the radio's yellow wire)
-  through a fused 12 to 5 V converter, such as a dash cam's hardwire kit
+  or, for parking mode, from the permanent 12 V (the radio's yellow wire;
+  tried on the car) through a fused 12 to 5 V converter, 2 A or more
 - SN65HVD230 CAN transceiver — wiring in
   [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md)
 - Steering-wheel buttons: not on the CAN bus, so the radio's SW2 wire goes to
@@ -166,7 +166,7 @@ logs to SD is in [`re/obd-capture-fw/`](re/obd-capture-fw/).
 - [`re/docs/decoded_signals_summary.md`](re/docs/decoded_signals_summary.md) — quick table
 - [`re/docs/signal_findings.md`](re/docs/signal_findings.md) — method and evidence
 - [`re/docs/capture_survey.md`](re/docs/capture_survey.md) — full sweep of all IDs, open questions
-- [`re/docs/keyless_entry.md`](re/docs/keyless_entry.md) — locking and unlocking over CAN, for a future keyless entry
+- [`re/docs/keyless_entry.md`](re/docs/keyless_entry.md) — locking and unlocking over CAN, and the Bluetooth remote to build for a keyless entry
 
 ## Status
 

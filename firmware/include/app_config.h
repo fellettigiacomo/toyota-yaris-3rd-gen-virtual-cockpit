@@ -73,12 +73,9 @@ constexpr const char *AMBIENT_WLED_SSID = "YARIS";
 constexpr int TASK_PRIO_AMBIENT = 3;
 constexpr int CORE_AMBIENT = 1;
 
-// Display backlight (src/backlight.h), in % of full brightness. Dimmed at
-// night, i.e. once AmbientControl::night() says the low beam has been on long
-// enough.
-constexpr int BACKLIGHT_PCT_DAY = 100;
-constexpr int BACKLIGHT_PCT_NIGHT = 25;
-constexpr uint32_t BACKLIGHT_FADE_MS = 1500;
+// Display backlight (src/backlight.h), in % of full brightness: the same day
+// and night. The low beam dims only the cabin LEDs.
+constexpr int BACKLIGHT_PCT = 100;
 
 // Parking mode (src/parking.h): with the car off the screen goes dark and only
 // the CAN bus is listened to, until the car is back on.

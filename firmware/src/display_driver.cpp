@@ -12,7 +12,6 @@
 #include "touch_nav.h"
 #include "g_meter.h"
 #include "axs15231b/esp_lcd_axs15231b.h"
-#include "ambient_control.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
@@ -79,14 +78,6 @@ lv_color_t *g_buf2 = nullptr;
 
 esp_timer_handle_t g_tickTimer = nullptr;
 std::atomic<bool> g_buffersReady{false};
-
-// Night dims the backlight. Called once per UI sync, and a fade takes one step
-// each time, so the change never jumps.
-void backlightFollow(bool night) {
-    constexpr float kStep =
-        static_cast<float>(BACKLIGHT_PCT_DAY - BACKLIGHT_PCT_NIGHT) * UI_SYNC_INTERVAL_MS / BACKLIGHT_FADE_MS;
-    Backlight::fade(night ? BACKLIGHT_PCT_NIGHT : BACKLIGHT_PCT_DAY, kStep);
-}
 
 bool IRAM_ATTR onColorTransDone(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *, void *) {
     BaseType_t taskWoken = pdFALSE;
@@ -280,7 +271,7 @@ void lvglTask(void *) {
     TouchNav::begin(); // after initPanel(): touch die shares the panel's reset line
     GMeter::begin();   // brings up the IMU; from this task only, so the sensor bus has one owner
     AppUi::build();
-    Backlight::set(BACKLIGHT_PCT_DAY); // already on, but for a start out of parking mode
+    Backlight::set(BACKLIGHT_PCT); // already on, but for a start out of parking mode
 
     uint32_t lastSyncMs = 0;
     for (;;) {
@@ -292,7 +283,6 @@ void lvglTask(void *) {
             VehicleState state = CanDecoder::getSnapshot();
             AppUi::update(state);
             if (AppUi::parkingDue()) park();
-            backlightFollow(AmbientControl::night());
         }
 
         // Sleep only until LVGL's next timer is due, so a long frame is not
