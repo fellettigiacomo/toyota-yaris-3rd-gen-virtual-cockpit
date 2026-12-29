@@ -3,7 +3,9 @@
 The idea: the car unlocks when its owner walks up with a Bluetooth remote, and
 locks when they walk away. The car's side is solved: **a module on the CAN bus can
 lock and unlock this car, asleep too**, with the frame that a press of the remote
-makes. Tried on the car on 2026-12-27 and 28. The Bluetooth side is only a plan.
+makes. Tried on the car on 2026-12-27 and 28. The Bluetooth side has its hardware,
+ordered on 2026-12-29, and no code yet: start from [The remote](#the-remote) and
+[What to write](#what-to-write).
 
 Nothing in the repository transmits on the car's bus any more. The code of the
 tests is in the history: see [Code to start from](#code-to-start-from).
@@ -101,13 +103,16 @@ The length byte is `05`: `06` is refused for `14` and `15`.
 
 ## The module in the car
 
-- **The cockpit, or one of its own**: on the radio's USB port the cockpit goes off
-  with the car. On permanent 12 V it stays, and its
-  [parking mode](../../README.md#parking-mode) already listens to the bus with the
-  car off: looking for the remote would go there (`listen()` in
-  `firmware/src/parking.cpp`), with no deep sleep while it looks. Otherwise a small
-  ESP32 of its own, always powered from the 12 V, with a 3.3 V CAN transceiver on
-  the same two wires.
+- **The cockpit itself.** It runs on permanent 12 V, tried on the car on 2026-12-29:
+  it stays powered and the screen goes dark with the car off. Its
+  [parking mode](../../README.md#parking-mode) already listens to the bus then, so
+  looking for the remote goes there (`listen()` in `firmware/src/parking.cpp`).
+- **Deep sleep is in the way**: 10 s after the bus goes quiet the ESP32 deep sleeps,
+  and only the bus or BOOT wakes it. With its radio off it cannot hear the remote,
+  so with a remote paired it has to scan, all the time or in short windows. That
+  costs battery: measure both the present consumption and the new one.
+- If it proves too much for the cockpit, a small ESP32 of its own, always powered from
+  the 12 V, with a 3.3 V CAN transceiver on the same two wires.
 - **Listen-only except while sending**, as the tests did: a node that does not
   transmit cannot disturb the car. The legacy TWAI driver has to be uninstalled and
   installed again to change mode. Any node acknowledges a frame, the Simplesoft
@@ -125,39 +130,52 @@ The length byte is `05`: `06` is refused for `14` and `15`.
 
 ## The remote
 
-Not decided: a board inside the original key, or something separate on the key
-ring. Either way the original key stays as it is, because **it is what starts the
-car**. The module does the unlocking, so the board needs no wires to the key's
-buttons, only power from its battery.
+Separate from the original key, on the same key ring. The original stays as it is,
+because **it is what starts the car**.
 
-- **Not an ESP32**: [measured](https://forum.seeedstudio.com/t/ble-advertising-current-comparison-esp32c3-c6-s3-mg24-nrf52840/287847)
-  at 1.3 to 1.7 mA on average for one second of advertising a minute, where an
-  nRF52840 takes 7.2 µA. An nRF54L15 takes
-  [24 µA advertising every 200 ms](https://forum.seeedstudio.com/t/comparison-of-advertising-current-for-xiao-nrf54l15-nrf52840-and-mg24/294018)
-  (Nordic's figures), about a year on a CR2032 of its own.
-- **To develop on**: [XIAO nRF54L15](https://www.cnx-software.com/2025/07/31/seeed-studio-xiao-nrf54l15-usb-c-boards-support-matter-thread-zigbee-and-amazon-sidewalk/),
-  21 × 17.8 mm, about $10, $16 with a motion sensor (Sense).
-- **Inside the key**: a thin board around a module with the same chip, such as the
-  [KAGA FEI ES4L15BA1](https://www.cnx-software.com/2024/10/18/kaga-fei-es4l15ba1-is-an-ultra-small-bluetooth-le-6-0-and-802-15-4-module-based-on-nordic-nrf54l15-soc/),
-  8.55 × 3.25 × 1 mm with its antenna. Is there room? The key opens
-  [like this](http://pleasedonttouchthescreen.blogspot.com/2013/03/changing-yaris-hybrid-key-battery.html):
-  a CR2032 over a clear case with Toyota's board in it. To be measured on the real
-  key, with a ruler in the picture. From sellers' pages it should be a `BA7EQ`,
-  89904-0D130, 433 MHz: to be checked on the key.
-- **Separate, a finished tag**: Holyiot 25027, an nRF54L15 with accelerometer,
-  buzzer and CR2032 in a case for the key ring, €22 plus shipping on AliExpress. It
-  is programmed through four pads on its back (VDD, GND, SWDIO, SWDCLK) with a debug
-  probe, such as Raspberry Pi's at about €14, and
-  [pyOCD](https://wiki.makerdiary.com/nrf54l15-connectkit/guides/programming/programming-the-nrf54l15/).
-  No documentation found: ask the seller for the pins of accelerometer, buzzer and
-  LED first. Zephyr supports
-  [its sibling, the 25008](https://docs.zephyrproject.org/latest/boards/holyiot/holyiot_25008/doc/index.html).
-- **Separate, no probe needed**: [Puck.js v2.1](https://shop.espruino.com/ble/puckjs), 36 × 12.5 mm,
-  £32.40, with case, button, motion sensor and CR2032, programmed from the
-  browser. 4 to 11 months on a battery, worked out from
-  [its figures](https://www.espruino.com/Puck.js).
+| Part | |
+|---|---|
+| Board | [Seeed XIAO nRF52840 Sense](https://wiki.seeedstudio.com/XIAO_BLE/), USB-C, 21 × 17.8 mm |
+| Battery | EEMB LP502030, 3.7 V 250 mAh LiPo with protection, 32 × 20.5 × 5.3 mm, 250 mA charge at most; red +, black − |
+| Case | to be designed and printed |
 
-How it should work:
+The **Sense** is the one with the motion sensor. It is an nRF52840, not the newer
+nRF54L15: examples for the XIAO nRF54L15 have other pins. Not an ESP32, which
+[takes](https://forum.seeedstudio.com/t/ble-advertising-current-comparison-esp32c3-c6-s3-mg24-nrf52840/287847)
+1.3 to 1.7 mA on average for one second of advertising a minute, against 7.2 µA.
+
+### Pins
+
+From Seeed's page and Zephyr's
+[board files](https://github.com/zephyrproject-rtos/zephyr/tree/main/boards/seeed/xiao_ble),
+not tried yet.
+
+| | Pin | |
+|---|---|---|
+| Motion sensor, LSM6DS3TR-C | SDA `P0.07`, SCL `P0.27` | I2C, address `0x6A` |
+| ... its power | `P1.08` | high = on, high drive; must stay on to wake the chip |
+| ... its interrupt, INT1 | `P0.11` | active high |
+| Microphone's power | `P1.10` | not needed: leave off |
+| LED | red `P0.26`, green `P0.30`, blue `P0.06` | low = on |
+| Charge current | `P0.13` | not driven 50 mA, low 100 mA; both fine for this battery |
+| Battery voltage | `P0.31` (AIN7), enabled by `P0.14` low | **never `P0.14` high while charging**: `P0.31` may go over its limit |
+
+There is a reset button and no other: any button has to be added.
+
+### Working on it
+
+- **Battery**: soldered to the BAT + and − pads on the back. Cut its connector off one
+  wire at a time, or the two short. No converter needed. Get the firmware going
+  on USB first.
+- **Flashing**: over USB-C, no probe. If the port does not show up, two quick presses of
+  reset bring up a USB drive that takes a `.uf2`.
+- **Which framework**: Zephyr's `xiao_ble/nrf52840/sense`, or Arduino with *Seeed nRF52
+  Boards*, the one Seeed recommends for Bluetooth and low consumption, not the
+  *mbed-enabled* one.
+- **Consumption**: the 2 MB flash chip on the board has to be put into deep power-down
+  (command `0xB9`, example on Seeed's page). Measure on battery, with the USB out.
+
+### How it should work
 
 - **A code that changes every time**, authenticated with a key that only the two
   share (AES), with a counter so that a recorded one is refused. An advertisement
@@ -169,6 +187,28 @@ How it should work:
   nobody can relay the signal to the car. While it is being carried that remains
   possible, as with every keyless car. It opens the doors, but does not start the
   car.
+- **A remote gone silent may only be lying still in the car or near it.** Silence alone
+  is not walking away: decide what locks the car, and never lock with the car on.
+- **The original key is the way in if this fails**: battery flat, lost pairing, a
+  crash. Keep it on you during the tests.
+
+## What to write
+
+1. **The remote's firmware**, in a folder of its own (`remote/`, say): asleep until
+   it moves, then a Bluetooth advertisement with the counter, its authentication
+   code and the battery's level.
+2. **The cockpit's receiver**: scan, check, and measure the signal strength first,
+   only logging it. There is no Bluetooth in the firmware yet; while driving, the
+   radio is also used by ESP-NOW for the cabin LEDs.
+3. **Locking and unlocking** in the cockpit, from the code at the
+   [end of this page](#code-to-start-from), once 1 and 2 are reliable.
+4. **Pairing**: the shared key is made on the devices and stays in their flash (NVS on
+   the cockpit). **Never in this repository**, which is public, as are its releases.
+   The counter must survive a flat battery and a restart, on both sides.
+
+The README says that the firmware cannot send anything to the car: to be corrected
+with step 3. A push to `main` publishes a release that the cockpit can install, so
+work on a branch until it has been tried.
 
 ## Still to be seen
 
