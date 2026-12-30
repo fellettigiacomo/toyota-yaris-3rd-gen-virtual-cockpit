@@ -610,12 +610,14 @@ public:
     // --- CanPort
     bool transmit(bool on) override {
         if (driverBroken) return !on;
+        if (driverGone) return m_transmit = m_onTheWay = false;
         m_transmit = on;
-        m_onTheWay = false;
+        m_onTheWay = m_busOff = m_busOffNow = false;
         return true;
     }
     bool send(const CanFrame &f) override {
         rule(m_transmit, "sent in listen-only");
+        if (m_busOff) return false;
         const bool release = f.id == kIdRemote && f.data[3] == 0;
         if (car.on && carOnForMs() > 200) rule(release, "sent something else than a release with the car on");
         if (f.id == kIdRemote && !release) {
@@ -624,15 +626,21 @@ public:
         }
         sentFrames++;
         m_onTheWay = true;
-        if (car.take(f, now)) m_acked = true;
+        if (static_cast<int32_t>(wireBadUntilMs - now) > 0) {
+            m_busOffNow = m_busOff = true; // eight errors a try: a few ms
+        } else if (car.take(f, now)) {
+            m_acked = true;
+        }
         return true;
     }
     void releaseOwed(bool owed, uint8_t count) override {
         flash.owed = owed;
         flash.owedCount = count;
-        if (owed) flash.pressCount = count;
     }
-    bool driverBroken = false;
+    bool driverBroken = false; // does not transmit
+    bool driverGone = false;   // cannot be started at all, until the board restarts
+    uint32_t wireBadUntilMs = 0; // between the controller and its transceiver
+    int stuckRestarts = 0;
 
     struct Event {
         DoorAction action;
@@ -654,13 +662,14 @@ public:
         status = DoorStatus();
         finished = 0;
         began = now;
+        m_mode = mode;
         if (flash.owed) door.startRelease(flash.owedCount, now); // as at start-up, before anything else
         if (mode != Engine::Mode::Off) engine->begin(mode, now);
     }
     // The board goes down at any moment and comes back a second later.
     void crash(Engine::Mode mode) {
         ether.reset();
-        m_transmit = m_onTheWay = m_acked = false;
+        m_transmit = m_onTheWay = m_acked = m_busOff = m_busOffNow = driverGone = false;
         delete engine;
         engine = nullptr;
         for (int i = 0; i < 100; i++) stepRest();
@@ -690,7 +699,15 @@ public:
         m_acked = false;
         if (acked) m_onTheWay = false;
         const bool was = door.busy();
-        door.tick(*this, state, acked, false, now);
+        const bool busOff = m_busOffNow;
+        m_busOffNow = false;
+        door.tick(*this, state, acked, busOff, now);
+        flash.pressCount = state.pressCount;
+        if (door.stuck()) { // as keyless_can.cpp: the board restarts
+            stuckRestarts++;
+            crash(m_mode);
+            return;
+        }
         if (was && !door.busy()) {
             finished++;
             status = {false, finished, door.action(), door.result(), door.presses(), door.tookMs(), door.releaseLost()};
@@ -767,6 +784,9 @@ private:
     bool m_transmit = false;
     bool m_onTheWay = false;
     bool m_acked = false;
+    bool m_busOff = false;
+    bool m_busOffNow = false;
     bool m_wasOn = false;
     uint32_t m_onMs = 0;
+    Engine::Mode m_mode = Engine::Mode::Off;
 };

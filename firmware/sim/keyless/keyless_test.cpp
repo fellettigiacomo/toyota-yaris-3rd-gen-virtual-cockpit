@@ -1027,6 +1027,31 @@ void carOnMeanwhile(uint64_t seed) {
     done(w);
 }
 
+// A wire off between the controller and the bus, at any moment of a command:
+// the car hears nothing, the controller gives up within a few ms. Whatever was
+// pressed is let go of as soon as the wire is back.
+void badContact(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    getOut(w);
+    const uint32_t after = static_cast<uint32_t>(w.rng.between(0, 2600));
+    const uint32_t lasts[] = {20, 40, 60, 300, 1000, 2300};
+    const bool driverToo = seed % 5 == 0; // ... which cannot be started again either
+    bool bad = false;
+    w.during = [&] {
+        if (!bad && !w.started.empty() && w.now - w.started[0].ms >= after) {
+            bad = true;
+            w.wireBadUntilMs = w.now + lasts[seed % 6];
+            w.driverGone = driverToo;
+        }
+    };
+    w.walk(40);
+    w.run(20);
+    CHECK(bad);
+    CHECK(!w.car.held && !w.flash.owed);
+    done(w);
+}
+
 // The board restarts at any moment of a command.
 void restartMeanwhile(uint64_t seed) {
     World w(seed, g_logs);
@@ -1191,6 +1216,7 @@ const Scenario kScenarios[] = {
     {"restarted with the bus asleep", restartedWhileAsleep, 20},
     {"command without effect", noEffect, 20},
     {"faults on the bus", faultyBuses, 10},
+    {"bad contact during a command", badContact, 240},
     {"car on", carOn, 20},
     {"car switched on during a command", carOnMeanwhile, 100},
     {"restart during a command", restartMeanwhile, 100},

@@ -70,7 +70,7 @@ using Keyless::StopReason;
 // A press may be out on the bus: its release goes out before anything else.
 void letGo() {
     KeylessCan::abort();
-    while (KeylessCan::busy()) { // for 3 s at most, see DoorCommand
+    while (KeylessCan::busy()) { // for 7 s at most, see DoorCommand
         twai_message_t msg;
         if (twai_receive(&msg, KeylessCan::wait()) == ESP_OK) KeylessCan::onFrame(msg);
         uint32_t alerts = 0;

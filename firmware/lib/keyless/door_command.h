@@ -29,7 +29,7 @@ enum class DoorResult : uint8_t {
     DoorOpen,    // no locking with a door open
     NoBus,       // nobody acknowledged
     NoAnswer,    // the body ECU did not wake up
-    NoStatus,    // it did, but 0x620 did not come
+    NoStatus,    // it did, but 0x620 did not come, or 0x638 after a press
     RemoteUsed,  // the original remote was pressed meanwhile: its turn
     Aborted,     // took too long, or was told to stop
     DriverError, // the CAN driver would not transmit

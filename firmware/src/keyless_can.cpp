@@ -26,6 +26,11 @@ struct Owed {
 RTC_NOINIT_ATTR volatile Owed g_owed;
 constexpr uint32_t kMaxAttempts = 3;
 
+// The car's count of presses, or the last one known: a press with the count of
+// the one before is taken for its repetition.
+constexpr uint32_t kCountMagic = 0x434E5400; // "CNT", and the count
+RTC_NOINIT_ATTR volatile uint32_t g_count;
+
 class Port : public CanPort {
 public:
     bool transmit(bool on) override { return CanBus::transmit(on); }
@@ -100,7 +105,10 @@ bool releaseOwed() {
     return true;
 }
 
-void enable() { g_enabled = true; }
+void enable() {
+    if ((g_count & ~3u) == kCountMagic) g_car.pressCount = g_count & 3;
+    g_enabled = true;
+}
 bool enabled() { return g_enabled; }
 
 void onFrame(const twai_message_t &msg) {
@@ -111,6 +119,7 @@ void onFrame(const twai_message_t &msg) {
     portENTER_CRITICAL(&g_lock);
     g_car.onFrame(frame, now);
     portEXIT_CRITICAL(&g_lock);
+    g_count = kCountMagic | g_car.pressCount;
 
     if (frame.id == kIdCarOn) {
         g_gettingOut = false;
@@ -136,6 +145,7 @@ void tick(uint32_t alerts) {
     g_command.tick(g_port, car, alerts & TWAI_ALERT_TX_SUCCESS, alerts & TWAI_ALERT_BUS_OFF, now);
     portENTER_CRITICAL(&g_lock);
     g_car.pressCount = car.pressCount;
+    g_count = kCountMagic | car.pressCount;
     if (!g_command.busy()) {
         g_status.busy = false;
         g_status.finished++;

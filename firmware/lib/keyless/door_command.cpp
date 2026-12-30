@@ -121,13 +121,22 @@ void DoorCommand::letGo(CanPort &port, uint32_t nowMs) {
 
 void DoorCommand::sendRelease(CanPort &port, uint32_t nowMs) {
     m_attempts++;
-    // A frame that cannot be queued is one nobody acknowledges: tried again.
-    port.send(remoteFrame(0x00, m_count));
+    // Not even queued: the controller has gone bus-off meanwhile. Started anew
+    // at once; if that is not enough it is tried again, like one nobody acknowledges.
+    if (!port.send(remoteFrame(0x00, m_count)) && port.transmit(true)) port.send(remoteFrame(0x00, m_count));
     to(Step::ReleaseAck, nowMs, kAckMs);
 }
 
 void DoorCommand::tick(CanPort &port, CarState &car, bool acked, bool busOff, uint32_t nowMs) {
     const bool unacked = busOff || over(nowMs);
+    if (m_step == Step::WakeAck || m_step == Step::WakeReply || (m_step == Step::WaitLocks && !inPlace(car))) {
+        // Nothing is pressed: out of the car's way without waiting for more.
+        const DoorResult no = refusal(car, nowMs);
+        if (no == DoorResult::CarOn || no == DoorResult::RemoteUsed || no == DoorResult::Aborted) {
+            finish(port, no, nowMs);
+            return;
+        }
+    }
     switch (m_step) {
     case Step::Idle: break;
 
@@ -172,10 +181,10 @@ void DoorCommand::tick(CanPort &port, CarState &car, bool acked, bool busOff, ui
             break;
         }
         const bool doorsFresh = car.doorsKnown && since(car.doorsMs, m_startMs);
-        const bool locksFresh = car.locksKnown && since(car.locksMs, m_startMs);
+        const bool locksFresh = car.locksKnown && since(car.locksMs, m_presses ? m_pressMs : m_startMs);
         if (doorsFresh && locksFresh && inPlace(car)) {
             finish(port, m_presses ? DoorResult::Done : DoorResult::Already, nowMs);
-        } else if (doorsFresh && (locksFresh || over(nowMs))) {
+        } else if (doorsFresh && (locksFresh || (over(nowMs) && m_presses == 0))) { // never again blindly
             sendPress(port, car, nowMs);
         } else if (over(nowMs)) {
             finish(port, DoorResult::NoStatus, nowMs);
@@ -213,15 +222,17 @@ void DoorCommand::tick(CanPort &port, CarState &car, bool acked, bool busOff, ui
             } else {
                 to(Step::WaitLocks, nowMs, kLocksMoveMs);
             }
-        } else if (unacked) {
-            if (m_attempts >= kMaxReleases) {
+        } else if (over(nowMs)) { // not sooner after a bus-off: a bad contact needs time to pass
+            if (!port.transmit(true)) {
+                // The driver is gone. Still owed, it goes out after the restart.
+                m_stuck = true;
+            } else if (m_attempts >= kMaxReleases) {
                 // Three seconds with nobody on the bus to hear it: nobody is
                 // holding the press either.
                 m_releaseLost = true;
                 port.releaseOwed(false, 0);
                 finish(port, m_ending == DoorResult::None ? DoorResult::NoBus : m_ending, nowMs);
             } else {
-                port.transmit(true);
                 sendRelease(port, nowMs);
             }
         }
@@ -269,7 +280,7 @@ const char *name(DoorResult result) {
     case DoorResult::DoorOpen: return "refused, a door is open";
     case DoorResult::NoBus: return "nobody on the CAN bus acknowledged";
     case DoorResult::NoAnswer: return "the car did not wake up";
-    case DoorResult::NoStatus: return "the car did not report its doors";
+    case DoorResult::NoStatus: return "the car did not report its doors or locks";
     case DoorResult::RemoteUsed: return "left to the original remote";
     case DoorResult::Aborted: return "stopped";
     case DoorResult::DriverError: return "the CAN driver failed";
