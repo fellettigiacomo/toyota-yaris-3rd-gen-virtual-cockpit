@@ -141,6 +141,12 @@ public:
         m_next638 = now + 10;
         openDoor(0x20, now);
     }
+    // The lock button on the door, inside.
+    void unlockInside(uint32_t now) {
+        wakeUp(now);
+        locks = 0x1F;
+        m_next638 = now + 10;
+    }
     void closeDoors(uint32_t now) {
         wakeUp(now);
         doors = 0;

@@ -175,8 +175,9 @@ void addStatus(Text &t, const Engine &e, uint32_t now) {
 
     t.add(",\"command\":{\"state\":\"%s\",\"action\":\"%s\",\"done\":%s,\"result\":\"%s\"}", manualId(e.manual()),
           name(e.manualAction()), yes(e.manualResult() == DoorResult::Done), resultText(e));
-    t.add(",\"worked\":{\"unlock\":%s,\"lock\":%s,\"inside\":%s},\"waitingInside\":%s", yes(e.progress().unlockWorked),
-          yes(e.progress().lockWorked), yes(e.progress().insideOpened), yes(e.waitingInside()));
+    t.add(",\"worked\":{\"unlock\":%s,\"lock\":%s,\"inside\":%s},\"waitingInside\":%s,\"insideMissed\":%s", yes(e.progress().unlockWorked),
+          yes(e.progress().lockWorked), yes(e.progress().insideOpened), yes(e.waitingInside()),
+          yes(e.insideMissed()));
     t.add(",\"switches\":{\"unlock\":%s,\"lock\":%s,\"mayUnlock\":%s,\"mayLock\":%s}", yes(e.settings().autoUnlock),
           yes(e.settings().autoLock), yes(e.mayUnlock()), yes(e.mayLock()));
     t.add(",\"settings\":[");

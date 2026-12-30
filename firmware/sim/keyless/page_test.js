@@ -47,6 +47,14 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     check(!(await page.locator('#kAuto').isVisible()), 'no switches before a key is paired');
     await shot('0_home');
 
+    // Bluetooth has failed twice, before anything was switched on.
+    await world('cut');
+    await until('two faults: the way back is on the page', () => page.locator('#kEnable').isVisible());
+    check(!(await page.locator('#kStart').isEnabled()), 'and the set-up waits for it');
+    await shot('0_cut');
+    await page.click('#kEnable');
+    await until('it can be started again', async () => await page.locator('#kStart').isEnabled() && !(await page.locator('#kCut').isVisible()));
+
     await page.click('#kStart');
     await until('it says that the cockpit restarts', says('#kStartMsg', /restarting/));
     await until('the set-up comes back by itself', says('#kHead', /Set-up/));
@@ -59,6 +67,7 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await wait(5000);
     await page.click('#kPair');
     await until('a key not reset is not paired, and the page says why', says('#kPairMsg', /reset once/), 30);
+    check(await page.locator('#kPair').isVisible(), 'in the step that is open');
     await shot('1_pair_refused');
     await world('reset');
     await page.click('#kPair');
@@ -71,7 +80,7 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
       await doing();
       await wait(500);
       const b = page.locator(`#p_${id} .body > button`);
-      if (!(await b.isVisible())) await page.locator(`#p_${id} .top`).click();
+      await until(`${id}: its turn, without a tap`, () => b.isVisible());
       await until(`${id}: can start`, () => b.isEnabled());
       await b.click();
       await until(`${id}: measuring`, says(`#p_${id}`, /Measuring/));
@@ -100,6 +109,14 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
       await world('walk', 1.5);
       await wait(SHORT ? 1800 : 3300);
     });
+    // The hotspot falls asleep: an old picture must not look alive.
+    await ctx.setOffline(true);
+    await until('no answer: the page says so', () => page.locator('#kStale').isVisible());
+    await page.locator('#keyCard').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${out}/2_no_answer.png` });
+    check(await page.locator('#kSetup').evaluate((e) => e.inert), 'and nothing can be tapped');
+    await ctx.setOffline(false);
+    await until('and it goes on by itself', async () => !(await page.locator('#kStale').isVisible()));
     await until('the verdict', says('#kVerdict', SHORT ? /Enough to unlock, not to lock/ : /The margin is enough/));
     await shot('2_verdict');
     await page.locator('#s2 button:has-text("Next step")').click();
@@ -123,13 +140,33 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
       await until('unlocking can be switched on', () => may('unlock'));
       check(!(await may('lock')), 'locking cannot');
       check(/too much alike/.test(await text('#kSwitches')), 'and the page says why');
+      await page.click('#kSwitches .sw[data-action=unlock]');
+      await until('only unlocking: it does not lock by itself', says('#kTry', /does NOT lock by itself/));
+      check(!/The car locks/.test(await text('#kTry')), 'and nothing promises it');
       await shot('4_unlock_only');
+      await page.click('#exitBtn');
+      await until('nor afterwards', says('main', /Closed[\s\S]*does NOT lock by itself/));
+      await page.screenshot({ path: `${out}/6_closed.png`, fullPage: true });
+      check(await over === 0, 'and no rule was broken on the way');
       return;
     }
     await until('going on without the handle is not the obvious thing', async () =>
       /without automatic locking/.test(await text('#s3 .body > button:last-child')));
     await door('kLock', /reports that it is locked/);
     await until('the handle is asked for', () => page.locator('#kInside').isVisible());
+    await world('button'); // the wrong thing, and then the door
+    await until('unlocked by the button inside: that does not count', () => page.locator('#kMissed').isVisible());
+    check(!/Done/.test(await text('#kDoorMsg')), 'and it is not said to be locked any more');
+    await shot('3_missed');
+    await world('open');
+    await until('a door is open', says('#kCar', /a door is open/));
+    await page.click('#kLock');
+    await until('locking is refused, and nothing says that it was done', says('#kDoorMsg', /A door is open/));
+    await world('close');
+    await until('closed again', says('#kCar', /doors closed/));
+    check(!/✓/.test(await text('#kT3')), 'the handle is still to be tried');
+    await door('kLock', /reports that it is locked/);
+    await until('the handle is asked for again', () => page.locator('#kInside').isVisible());
     await shot('3_handle');
     await world('handle');
     await until('opened from the inside', says('#kT3', /✓/));
@@ -144,7 +181,7 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await unlock.click();
     await lock.click();
     await until('both on', async () => await unlock.getAttribute('aria-checked') === 'true' && await lock.getAttribute('aria-checked') === 'true');
-    await until('what to do next', () => page.locator('#kTry').isVisible());
+    await until('what to do next', says('#kTry', /The car locks[\s\S]*unlocks when you are next to it/));
     await shot('4_on');
 
     await page.locator('#kMore summary').click();
@@ -172,8 +209,8 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     check(refused.status === 403, 'a request from another page is refused');
 
     await page.click('#exitBtn');
-    await until('closed', says('main', /Closed[\s\S]*goes dark/));
-    await page.screenshot({ path: `${out}/6_closed.png` });
+    await until('closed', says('main', /Closed[\s\S]*The car locks[\s\S]*unlocks when you are next to it/));
+    await page.screenshot({ path: `${out}/6_closed.png`, fullPage: true });
     check(await over === 0, 'and no rule was broken on the way');
   } catch (e) {
     console.log(e.message);

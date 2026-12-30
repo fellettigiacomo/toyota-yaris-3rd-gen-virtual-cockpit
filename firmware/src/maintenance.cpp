@@ -1187,15 +1187,25 @@ bool keySession() {
     KeylessService::startSetup();
     touch();
     uint32_t tryMs = millis();
+    bool online = true;
     while (!stopping()) {
         serve();
         const uint32_t now = millis();
         if (WiFi.status() == WL_CONNECTED) {
             tryMs = now;
+            if (!online) { // maybe under another address: the code on the screen is the way back
+                online = true;
+                edit([&](Status &s) {
+                    copy(s.address, sizeof(s.address), WiFi.localIP().toString().c_str());
+                    s.phase = Phase::Online;
+                });
+            }
         } else if (now - tryMs >= MAINT_KEY_REJOIN_MS && !KeylessService::recording()) {
             // The phone, out for a walk with the key, has lost it. Not while the
             // key is being measured: looking for the network takes the antenna away.
             tryMs = now;
+            online = false;
+            setPhase(Phase::Connecting);
             WiFi.disconnect();
             WiFi.begin(g_ssid, g_pass[0] ? g_pass : nullptr);
         }

@@ -6,7 +6,7 @@
 //   page_server <port> [speed]     then open http://localhost:<port>/
 //
 // Besides the page's own requests it takes what hands and feet do:
-//   POST /world?do=reset|pocket|seat|glovebox|boot|around|walk|still|handle|close|deaf|heal&m=<metres>
+//   POST /world?do=reset|pocket|seat|glovebox|boot|around|walk|still|handle|button|open|close|deaf|heal|cut&m=<metres>
 #include "world.h"
 
 #include "WebServer.h"
@@ -123,6 +123,8 @@ void act(const std::string &what, double metres) {
         g_target = metres;
     }
     if (what == "handle") w.car.openFromInside(w.now);
+    if (what == "button") w.car.unlockInside(w.now);
+    if (what == "open") w.car.openDoor(0x20, w.now);
     if (what == "close") w.car.closeDoors(w.now);
     if (what == "deaf") w.car.deaf = true;
     if (what == "heal") w.car.deaf = false;

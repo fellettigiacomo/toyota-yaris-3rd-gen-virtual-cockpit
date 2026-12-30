@@ -113,6 +113,9 @@ public:
     DoorAction manualAction() const { return m_manualAction; }
     DoorResult manualResult() const { return m_manualResult; } // None once Over: the key did not answer
     bool waitingInside() const { return m_insideWait; }
+    // ... but the car had been unlocked before the door opened: by another way
+    // than the handle, for all that can be told.
+    bool insideMissed() const { return m_insideMissed; }
 
 private:
     // LinkUser
@@ -167,8 +170,10 @@ private:
     DoorAction m_manualAction = DoorAction::None;
     DoorResult m_manualResult = DoorResult::None;
     bool m_insideWait = false;
+    bool m_insideMissed = false;
     bool m_insideClosed = false;
     uint32_t m_insideMs = 0;
+    uint32_t m_lockedMs = 0; // last known not to be all unlocked, while waiting for that
 
     // What was last logged of the car, so as to log only changes.
     CarState m_car;

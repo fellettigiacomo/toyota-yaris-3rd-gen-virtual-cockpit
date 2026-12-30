@@ -110,7 +110,7 @@ constexpr const char *OTA_RELEASE_TAG = "firmware-latest";
 constexpr const char *MAINT_AP_SSID = "YARIS-COCKPIT"; // the cockpit's own network, when the saved one is missing
 constexpr uint32_t MAINT_JOIN_TIMEOUT_MS = 15000;      // waiting for the saved network
 constexpr uint32_t MAINT_KEY_JOIN_TIMEOUT_MS = 90000;  // ... for the key's guided procedure, which has no other
-constexpr uint32_t MAINT_KEY_REJOIN_MS = 8000;         // ... and lost during it: tried again this often
+constexpr uint32_t MAINT_KEY_REJOIN_MS = 15000;        // ... and lost during it: tried again this often
 constexpr uint32_t MAINT_IDLE_CLOSE_MS = 10 * 60 * 1000; // nothing pressed, no page open: close by itself
 // Sending the scenes to WLED (maintenance.cpp): its access point is joined
 // with this password until another is set on the page (WLED's own default).

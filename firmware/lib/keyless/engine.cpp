@@ -5,6 +5,7 @@ namespace Keyless {
 namespace {
 constexpr uint32_t kWhereLogMs = 2000;      // not more often than this
 constexpr uint32_t kInsideWaitMs = 300000;  // for the car to be opened from the inside
+constexpr uint32_t kHandleMs = 2500;        // from the handle unlocking it to the door being open
 constexpr uint32_t kFirstCountersMs = 300000;
 constexpr uint32_t kCountersMs = 3600000;
 
@@ -152,7 +153,7 @@ void Engine::onDoorOver(const DoorStatus &door) {
     if (door.result != DoorResult::Done) return;
     if (door.action == DoorAction::Lock) {
         m_insideWait = true;
-        m_insideMs = m_nowMs;
+        m_insideMs = m_lockedMs = m_nowMs;
         if (m_progress.lockWorked) return;
         m_progress.lockWorked = true;
     } else {
@@ -179,6 +180,13 @@ void Engine::watchCar(const CarState &car) {
     if (car.locksKnown && (!m_car.locksKnown || car.locks != m_car.locks)) log(LogType::Locks, car.locks);
     if (car.carOnSeen && !m_car.carOnSeen) log(LogType::CarOn);
 
+    // The handle unlocks and opens in one go. All doors unlocked and none open is
+    // the button inside, say: a door opened after that proves nothing.
+    if (m_insideWait && !car.allUnlocked()) m_lockedMs = m_nowMs;
+    if (m_insideWait && m_nowMs - m_lockedMs > kHandleMs) {
+        m_insideWait = false;
+        m_insideMissed = true;
+    }
     if (m_insideWait) {
         if (car.doorsKnown && car.doors != 0) {
             m_insideWait = false;
@@ -323,7 +331,7 @@ Refusal Engine::command(DoorAction action, uint32_t) {
     m_manual = Manual::Asking;
     m_manualAction = action;
     m_manualResult = DoorResult::None;
-    m_insideWait = false;
+    m_insideWait = m_insideMissed = false;
     logDecision(action, true);
     return Refusal::None;
 }

@@ -512,6 +512,18 @@ void insideDoesNotOpen(uint64_t seed) {
     w.car.openDoor(0x20, w.now);
     w.run(1);
     CHECK(!w.engine->progress().insideOpened);
+    // Nor is the lock button inside, before a door is opened.
+    w.car.closeDoors(w.now);
+    w.run(1);
+    CHECK(w.engine->command(DoorAction::Lock, w.now) == Refusal::None);
+    CHECK(w.until(12, [&] { return w.engine->waitingInside(); }));
+    w.run(2);
+    w.car.unlockInside(w.now);
+    w.run(4);
+    w.car.openDoor(0x20, w.now);
+    w.run(1);
+    CHECK(!w.engine->progress().insideOpened && w.engine->insideMissed());
+    CHECK(w.engine->setSwitch(DoorAction::Lock, true) == Refusal::EarlierSteps);
     done(w);
 }
 

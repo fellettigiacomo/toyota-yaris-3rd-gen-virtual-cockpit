@@ -266,7 +266,7 @@ const char *setupRefused() {
 #ifdef DEMO_FAKE_DATA
     return "This is the demo build: it has no car to lock.";
 #else
-    if (g_kept.guard.cutOff()) return "Bluetooth failed twice and is switched off. Switch it back on first, below.";
+    if (g_kept.guard.cutOff()) return "Bluetooth failed twice and is switched off. Switch it back on first, with the button above.";
     return nullptr;
 #endif
 }
