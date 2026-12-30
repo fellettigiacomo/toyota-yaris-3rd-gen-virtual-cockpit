@@ -9,7 +9,8 @@ car's own CAN bus, reverse-engineered from scratch.
 - `remote/` — the Bluetooth key of the [keyless entry](#keyless-entry) (nRF52840)
 - `re/` — CAN sniffer firmware, analysis scripts, sample logs and findings
 - `dbc/` — the decoded signals as a DBC file
-- `3d/` — Fusion 360 and 3MF files for the enclosure
+- `3d/` — Fusion 360 and 3MF files for the enclosure, and in `3d/key/` the
+  Bluetooth key's case
 
 > **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`),
 > with one exception: [keyless entry](#keyless-entry), off until you have gone
