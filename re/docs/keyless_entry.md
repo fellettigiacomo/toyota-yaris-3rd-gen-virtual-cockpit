@@ -128,12 +128,19 @@ runs**: no Bluetooth, and nothing is ever sent on the bus.
   itself, with whoever that is. The secret is the project's own.
 - At pairing the cockpit makes the secret and hands it over on a connection
   encrypted with LE Secure Connections, which the key checks. The key takes one only in
-  the first 60 s after its reset button. It stays in the flash of the two: not in the
-  log, not on the page, not in this repository.
+  the first 60 s after its reset button, and the cockpit gives one only to a key right
+  next to it. It stays in the flash of the two: not in the log, not on the page, not in
+  this repository. Whoever has either board in their hands can read it out over USB: a key
+  that was lost, or a cockpit that was sold, is one to forget on the page or pair anew.
 - What is left: **a relay** (two radios that carry the signal from a pocket to the car)
   works, as with every keyless car, though only while the key moves; and somebody
   active on the radio in the very minute of the pairing could get in between. Either
   opens the doors. It does not start the car: only the original key does.
+- **Somebody can keep the car from locking by itself**, by drowning the radio or by
+  staying connected to the key, which takes one connection at a time. Nothing opens for
+  them, but the car stays as it was: hear it lock, or lock it with the original key.
+- The diagnostics hold no secret, but they do tell when the car was parked and when the
+  key came and went. Send them to whoever helps, not to a public page.
 
 ### Near and far
 
@@ -142,8 +149,10 @@ measures: *near* (at the car) and *far*, always at least 4 dB below the weakest 
 gets in the car or right next to it. If inside and 15 m away look too much alike, less
 than 10 dB apart, locking stays off.
 
-- "From afar" is: heard below *far*, or not heard for 30 s after it was last moving. A
-  key that said it was lying still has gone nowhere.
+- "From afar" is: heard below *far* for two seconds, or as the last thing before it was
+  not heard for 30 s. Silence alone is not: a key asleep on the back seat is silent too,
+  and the next bump would open the car. So somebody who leaves the car's range from one
+  moment to the next may have to use the original key on their return.
 - Passing right by the parked car with the key in a pocket opens it, and it closes
   again behind you.
 - **A lock or unlock with the original remote rules** until the key has gone away and
@@ -164,6 +173,8 @@ than 10 dB apart, locking stays off.
   again to go back. The release of a press is noted down in RTC memory before the press
   goes out: a board that crashes in between sends it as the first thing at the next
   start.
+- A release that nobody acknowledges is sent up to six times, half a second apart: a
+  bad contact of two seconds does not leave a button pressed.
 - Two starts in a row that Bluetooth does not survive, or in which it does not start,
   switch the search off, until it is switched back on on the page. The rest goes on.
 - Limits, times, search and the 48 hours are settings on the page. The log (what it did
@@ -244,7 +255,7 @@ On the car:
 
 - After a night or more: some ECUs may sleep deeper than after half an hour.
 - Whether the real remote still works at the first press after ours: its own
-  count may be one that we have just sent.
+  count may be one that we have just sent. The page says to press again.
 - Whether the car goes back to sleep as quickly after an unlock, and whether it
   locks itself again if no door is opened.
 - Whether a car locked by us opens from the inside. The guided procedure has it tried,

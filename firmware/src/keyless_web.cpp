@@ -98,6 +98,7 @@ const char *faultId(PairingFault fault) {
     case PairingFault::LinkLost: return "lost";
     case PairingFault::NotEncrypted: return "encryption";
     case PairingFault::NotStored: return "storage";
+    case PairingFault::TooFar: return "too_far";
     }
     return "";
 }

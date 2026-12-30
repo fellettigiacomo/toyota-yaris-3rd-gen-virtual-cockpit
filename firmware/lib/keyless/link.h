@@ -81,6 +81,7 @@ enum class PairingFault : uint8_t {
     LinkLost,
     NotEncrypted,
     NotStored,     // written, but the key does not know it afterwards
+    TooFar,        // heard, ready to be paired, but not next to the cockpit
 };
 
 // What the link tells its owner.
@@ -199,6 +200,7 @@ private:
 
     bool m_pairMode = false;
     bool m_seenClosed = false;
+    bool m_seenFar = false;
     uint32_t m_pairMs = 0;
     Pairing m_candidate;
     Info m_info;

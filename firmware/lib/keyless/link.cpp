@@ -12,6 +12,7 @@ constexpr uint32_t kStoreMs = 3000;
 constexpr uint32_t kCloseMs = 5000;
 constexpr uint32_t kAnswerMs = 1000;
 constexpr uint32_t kPairMs = 45000;
+constexpr int8_t kPairMinDbm = -75; // within arm's reach: not somebody else's, out in the street
 constexpr uint32_t kSlowPollMs = 1000; // while it lies still
 constexpr uint32_t kFirstWrongPauseMs = 5000;
 constexpr uint32_t kMaxWrongPauseMs = 15000; // no more, or whoever plays the key keeps the real one out
@@ -47,6 +48,7 @@ const char *name(PairingFault fault) {
     case PairingFault::LinkLost: return "the connection was lost";
     case PairingFault::NotEncrypted: return "the connection could not be encrypted";
     case PairingFault::NotStored: return "the key did not keep the secret";
+    case PairingFault::TooFar: return "the key was too far from the cockpit";
     }
     return "";
 }
@@ -114,7 +116,7 @@ void Link::pair(uint32_t nowMs) {
         return;
     }
     m_pairMode = true;
-    m_seenClosed = false;
+    m_seenClosed = m_seenFar = false;
     m_pairMs = nowMs;
     m_hold = false;
     if (m_state != State::Idle && m_state != State::Scanning && m_state != State::Starting) close(nowMs, 0);
@@ -221,6 +223,10 @@ void Link::onAdvert(const RadioEvent &event, uint32_t nowMs) {
     if (m_pairMode) {
         if (!(event.status & AdvertStatus::kPairingOpen)) {
             m_seenClosed = true;
+            return;
+        }
+        if (event.rssi < kPairMinDbm) {
+            m_seenFar = true;
             return;
         }
     } else if (mine) {
@@ -386,7 +392,10 @@ void Link::tick(uint32_t nowMs, const Settings &settings) {
     if (m_hold && static_cast<int32_t>(nowMs - m_holdMs) >= 0) m_hold = false;
 
     if (m_pairMode && nowMs - m_pairMs >= kPairMs && (m_state == State::Idle || m_state == State::Scanning)) {
-        failPairing(m_seenClosed ? PairingFault::WindowClosed : PairingFault::NotFound, nowMs);
+        failPairing(m_seenFar      ? PairingFault::TooFar
+                    : m_seenClosed ? PairingFault::WindowClosed
+                                   : PairingFault::NotFound,
+                    nowMs);
     }
 
     switch (m_state) {

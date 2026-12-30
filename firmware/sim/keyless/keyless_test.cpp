@@ -541,7 +541,13 @@ void pairingFailures(uint64_t seed) {
     CHECK(attempt() == PairingFault::WindowClosed && !w.flash.pairing.valid);
     w.ether.jammed = true;
     CHECK(attempt() == PairingFault::NotFound);
+    // Somebody else's, open for pairing out in the street.
     w.ether.jammed = false;
+    w.key.where = Where::Outside;
+    w.key.metres = 25;
+    w.key.fob.start(w.now, true);
+    CHECK(attempt() == PairingFault::TooFar && !w.flash.pairing.valid);
+    w.key.metres = 1;
     w.key.fob.start(w.now, true);
     w.ether.keepsSecrets = false;
     CHECK(attempt() == PairingFault::NotStored && !w.flash.pairing.valid);

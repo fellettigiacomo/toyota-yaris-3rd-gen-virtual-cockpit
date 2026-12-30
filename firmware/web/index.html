@@ -289,7 +289,7 @@
       <div class="step" id="s1"><div class="top"><span class="num"></span><span class="t">Pair the key<span class="s"></span></span></div>
         <div class="body">
           <ol>
-            <li>Hold the key within a metre of the cockpit.</li>
+            <li>Hold the key right next to the cockpit.</li>
             <li>Press its reset button once: the tiny one next to the USB socket. Look at its light:<br>
               <b>green</b> for three seconds: all is well.<br>
               <b>Red flashes</b>: count them up to the first long pause. 5: the battery is nearly empty; charge the
@@ -890,6 +890,7 @@ const PLACE_FAULTS = {
 const PAIR_FAULTS = {
   not_found: 'No key heard. Press its reset once, look for the green light, hold it near the cockpit and tap Pair again.',
   closed: 'The key was heard, but it only takes a pairing in the first minute after a reset. Press reset once, then tap Pair again.',
+  too_far: 'The key was heard, but from too far away. Hold it right next to the cockpit, press its reset once and tap Pair again.',
   lost: 'The connection broke off. Press the key\'s reset once and tap Pair again.',
   encryption: 'The connection could not be encrypted. Press the key\'s reset once and tap Pair again.',
   storage: 'The key could not store the secret. Press its reset once more and count the red flashes, if there are any (above).',
