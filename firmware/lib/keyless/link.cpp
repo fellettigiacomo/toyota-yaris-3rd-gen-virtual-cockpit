@@ -14,7 +14,7 @@ constexpr uint32_t kAnswerMs = 1000;
 constexpr uint32_t kPairMs = 45000;
 constexpr uint32_t kSlowPollMs = 1000; // while it lies still
 constexpr uint32_t kFirstWrongPauseMs = 5000;
-constexpr uint32_t kMaxWrongPauseMs = 60000;
+constexpr uint32_t kMaxWrongPauseMs = 15000; // no more, or whoever plays the key keeps the real one out
 constexpr int kMaxMissed = 3;
 constexpr int kMaxWrong = 3;
 constexpr int kMaxRestarts = 3;
@@ -130,6 +130,14 @@ void Link::cancelPairing(uint32_t nowMs) {
 void Link::failPairing(PairingFault fault, uint32_t nowMs) {
     cancelPairing(nowMs);
     m_user.onPairingFailed(fault);
+}
+
+void Link::forget(uint32_t nowMs) {
+    cancelPairing(nowMs);
+    wipe(m_pairing.secret, sizeof(m_pairing.secret));
+    m_pairing = Pairing();
+    if (m_state == State::Starting || m_state == State::Off || m_state == State::Failed) return;
+    if (m_state != State::Idle && m_state != State::Closing) close(nowMs, 0);
 }
 
 bool Link::confirm(Purpose purpose) {

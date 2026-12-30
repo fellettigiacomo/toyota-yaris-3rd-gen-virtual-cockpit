@@ -486,6 +486,18 @@ public:
     }
     int challenges = 0;
 
+    // An advertisement as anybody can make one, at the key's address.
+    void forge(int8_t rssi, bool resting) {
+        if (!m_scanning) return;
+        RadioEvent e;
+        e.type = RadioEvent::Type::Advert;
+        e.ours = true;
+        e.address = m_key.address;
+        e.rssi = rssi;
+        if (resting) e.status |= AdvertStatus::kResting;
+        m_ready.push_back(e);
+    }
+
 private:
     void push(RadioEvent::Type t) {
         RadioEvent e;

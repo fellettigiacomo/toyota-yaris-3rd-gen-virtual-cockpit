@@ -491,7 +491,7 @@ void sceneMaintenance() {
     setText(s.address, sizeof(s.address), "172.20.10.3");
     maintFrame(s, "25_maint_wled_updated");
 
-    s = maintStatus(Phase::Online, Note::KeySetup);
+    s.note = Note::KeySetup;
     maintFrame(s, "26_maint_key_setup");
 
     press(Event::HookDownLong, 300); // closed again

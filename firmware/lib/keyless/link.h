@@ -121,6 +121,7 @@ public:
 
     void start(uint32_t nowMs);
     void setPairing(const Pairing &pairing) { m_pairing = pairing; }
+    void forget(uint32_t nowMs); // and lets go of the key
     // Somebody is looking: the key's info is read at every connection, and it
     // is asked as often lying still as moving.
     void setGuided(bool on) { m_guided = on; }

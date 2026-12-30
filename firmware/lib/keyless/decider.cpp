@@ -45,6 +45,7 @@ void Decider::onSample(const Sample &s, const Settings &settings) {
     }
     const int level = m_filter.level();
     const bool far = level < settings.farDbm;
+    m_lastFar = far && !s.resting;
     const bool near = level >= settings.nearDbm;
     m_where = near ? Whereabouts::Near : far ? Whereabouts::Far : Whereabouts::Between;
 
@@ -74,7 +75,6 @@ void Decider::onSample(const Sample &s, const Settings &settings) {
 }
 
 void Decider::onAdvert(uint32_t nowMs, int8_t rssi, bool resting, const Settings &settings) {
-    if (!resting) m_resting = false; // it has been picked up
     if (rssi < settings.farDbm) return;
     m_heardMs = nowMs;
     m_lost = false;
@@ -102,7 +102,9 @@ DoorAction Decider::next(uint32_t nowMs, const CarState &car, const Settings &se
     if (!m_lost && !m_resting && nowMs - m_heardMs >= settings.lostS * 1000u) {
         m_lost = true;
         m_where = Whereabouts::Lost;
-        away();
+        // Silent, it is away only if it was on its way out when last heard. Else
+        // it may be asleep right here, and the next bump would open the car.
+        if (m_lastFar) away();
     }
     if (!m_heard || !m_filter.valid() || nowMs - m_last.ms > kFreshMs || m_last.resting) return DoorAction::None;
     if (m_remote || !car.carOff(nowMs)) return DoorAction::None;

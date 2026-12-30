@@ -628,6 +628,52 @@ void forgottenAndRocked(uint64_t seed) {
     done(w);
 }
 
+// The car locked with the original remote, this key asleep inside: whatever is
+// done to the car or to the radio from outside, it stays locked.
+void asleepInside(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    w.key.where = seed & 1 ? Where::Seat : Where::Boot;
+    w.key.moving = false;
+    if (seed % 4 < 2) { // asleep before the search began, and nothing has woken it
+        w.run(90);
+        CHECK(w.key.fob.state() == Fob::State::Silent);
+        w.crash(Engine::Mode::Parked);
+    }
+    w.car.openDoor(0x20, w.now);
+    w.run(4);
+    w.car.closeDoors(w.now);
+    w.car.remote(2, w.now);
+    w.run(180);
+    CHECK(w.car.locks == 0);
+    const auto rock = [&](double seconds) {
+        w.key.moving = true;
+        w.run(seconds);
+        w.key.moving = false;
+    };
+    for (int i = 0; i < 6; i++) {
+        switch (seed % 3) {
+        case 0: break;
+        case 1: // it seems to be picked up, far away, and is not heard again
+            w.during = [&] { w.ether.forge(-95, false); };
+            w.run(3);
+            w.during = nullptr;
+            break;
+        case 2: // heard, then drowned
+            rock(w.rng.between(2, 6));
+            w.ether.jammed = true;
+            w.run(75);
+            w.ether.jammed = false;
+            break;
+        }
+        w.run(w.rng.between(35, 90));
+        rock(w.rng.between(2, 12));
+    }
+    CHECK(w.started.empty());
+    CHECK(w.car.locks == 0);
+    done(w);
+}
+
 // The owner sits next to the locked car, or in it, for a while.
 void restingNearby(uint64_t seed) {
     World w(seed, g_logs);
@@ -1130,6 +1176,7 @@ const Scenario kScenarios[] = {
     {"keys forgotten on the seat", forgottenOnSeat, 40},
     {"keys forgotten in the boot", forgottenInBoot, 40},
     {"keys in the boot of a rocked car", forgottenAndRocked, 40},
+    {"key asleep in the locked car", asleepInside, 48},
     {"key lying still nearby", restingNearby, 40},
     {"signal comes and goes", comesAndGoes, 40},
     {"link lost while leaving", lostWhileLeaving, 20},

@@ -9,8 +9,10 @@
 
 // When to unlock and when to lock, from the key's answers and the car's state.
 //
-// Unlocks: the car is off and locked, the key has been away (its signal under
-// `far`, or not heard at all for a while) and is now at the car, moving.
+// Unlocks: the car is off and locked, the key has been away (heard under `far`,
+// for two seconds or as the last thing before it was lost) and is now at the
+// car, moving. A key that has merely fallen silent has not been away: it may be
+// asleep on the back seat.
 //
 // Locks: the car is off, the doors are closed, and the key, which has been at
 // the car, is heard going away: under `far` for a few seconds in a row, moving
@@ -37,7 +39,7 @@ enum class Whereabouts : uint8_t {
     Near,
     Between,
     Far,
-    Lost,    // not heard for a while: taken for away
+    Lost,    // not heard for a while
     Resting, // lies still at the car, silent
 };
 const char *name(Whereabouts where);
@@ -88,6 +90,7 @@ private:
     uint32_t m_heardMs = 0; // last sign of the key; since begin() if none yet
     bool m_resting = false; // at the car, as far as it can be told
     bool m_lost = false;
+    bool m_lastFar = false; // the last answer was under `far`, and it was not lying still
 
     bool m_armed = false;
     bool m_wasNear = false;

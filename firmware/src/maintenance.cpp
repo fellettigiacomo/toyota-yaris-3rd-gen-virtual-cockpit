@@ -264,6 +264,17 @@ void sendJson(int code, const String &body) {
 // there is no memory to spare for a download.
 bool keySetup() { return KeylessService::role() == KeylessService::Role::Guided; }
 
+// Another site open on the phone can send requests here too, updates included, but
+// not with a header of the page's own: the browser would first ask this server,
+// which does not answer. Nor under a name of its own pointed at this address.
+bool trusted() {
+    if (!g_server.hasHeader("X-Cockpit")) return false;
+    const String host = g_server.hostHeader();
+    return host == WiFi.localIP().toString() || (g_hotspot && host == WiFi.softAPIP().toString());
+}
+
+constexpr char kNotFromThePage[] = "Not from the cockpit's own page: reload it.";
+
 void sendOk() { sendJson(200, "{\"ok\":true}"); }
 void sendError(int code, const char *msg) { sendJson(code, String("{\"ok\":false,\"error\":") + jsonString(msg) + "}"); }
 
@@ -271,6 +282,15 @@ bool refusedInKeySetup() {
     if (!keySetup()) return false;
     sendError(409, "Not while the key is being set up: close that first.");
     return true;
+}
+
+// A request that does something, and not just shows it.
+void onPost(const char *path, void (*handler)()) {
+    g_server.on(path, HTTP_POST, [handler] {
+        touch();
+        if (!trusted()) return sendError(403, kNotFromThePage);
+        handler();
+    });
 }
 
 void handleStatus() {
@@ -510,6 +530,10 @@ void handleUpload() {
         setProgress(0);
         setPhase(Phase::Uploading);
         Serial.printf("[maint] upload: %s, %d bytes\n", u.filename.c_str(), g_uploadTotal);
+        if (!trusted()) {
+            g_uploadError = kNotFromThePage;
+            break;
+        }
         if (keySetup()) {
             g_uploadError = "Not while the key is being set up: close that first.";
             break;
@@ -573,17 +597,19 @@ void setupRoutes() {
     g_server.on("/", HTTP_GET, handlePage);
     g_server.on("/api/status", HTTP_GET, handleStatus);
     g_server.on("/api/scan", HTTP_GET, handleScan);
-    g_server.on("/api/wifi", HTTP_POST, handleWifi);
-    g_server.on("/api/hotspot", HTTP_POST, handleHotspotPassword);
-    g_server.on("/api/check", HTTP_POST, handleCheck);
-    g_server.on("/api/exit", HTTP_POST, handleExit);
+    onPost("/api/wifi", handleWifi);
+    onPost("/api/hotspot", handleHotspotPassword);
+    onPost("/api/check", handleCheck);
+    onPost("/api/exit", handleExit);
     g_server.on("/api/update", HTTP_POST, handleUploadDone, handleUpload);
-    g_server.on("/api/leds/network", HTTP_POST, handleWledNetwork);
-    g_server.on("/api/leds/sync", HTTP_POST, handleSyncLeds);
+    onPost("/api/leds/network", handleWledNetwork);
+    onPost("/api/leds/sync", handleSyncLeds);
     g_server.on("/api/profiles", HTTP_GET, handleProfiles);
-    g_server.on("/api/profile", HTTP_POST, handleProfileSave);
-    g_server.on("/api/profile/delete", HTTP_POST, handleProfileDelete);
-    KeylessWeb::setupRoutes(g_server, {touch, [] { return g_hotspot; }, [] { return g_ssid[0] != '\0'; },
+    onPost("/api/profile", handleProfileSave);
+    onPost("/api/profile/delete", handleProfileDelete);
+    static const char *kHeaders[] = {"X-Cockpit"};
+    g_server.collectHeaders(kHeaders, 1);
+    KeylessWeb::setupRoutes(g_server, {touch, trusted, [] { return g_hotspot; }, [] { return g_ssid[0] != '\0'; },
                                        [] { return !g_onTrial; }, [] { g_stopReq = true; }});
     g_server.onNotFound(handleNotFound);
 }

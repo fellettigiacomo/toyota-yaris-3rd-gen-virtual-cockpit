@@ -68,13 +68,10 @@ void answer(Refusal refusal) {
     }
 }
 
-// Every request that does something carries a header of the page's own. Another
-// site open on the phone can send requests here too, but not with that header:
-// the browser would first ask this server, which does not answer.
 bool fromThePage() {
     g_hooks.touch();
-    if (g_server->hasHeader("X-Cockpit")) return true;
-    refuse(403, "Not from the cockpit's own page.");
+    if (g_hooks.trusted()) return true;
+    refuse(403, "Not from the cockpit's own page: reload it.");
     return false;
 }
 
@@ -205,7 +202,9 @@ void addCar(Text &t) {
 void handleStatus() {
     g_hooks.touch();
     // The phone knows what time it is, for the log.
-    if (g_server->hasArg("t")) KeylessStore::setClock(static_cast<uint32_t>(strtoul(g_server->arg("t").c_str(), nullptr, 10)));
+    if (g_server->hasArg("t") && g_hooks.trusted()) {
+        KeylessStore::setClock(static_cast<uint32_t>(strtoul(g_server->arg("t").c_str(), nullptr, 10)));
+    }
 
     Text t(3000);
     t.add("{");
@@ -399,8 +398,6 @@ void handleDiagnostics() {
 void setupRoutes(WebServer &server, const Hooks &hooks) {
     g_server = &server;
     g_hooks = hooks;
-    static const char *kHeaders[] = {"X-Cockpit"};
-    server.collectHeaders(kHeaders, 1);
     server.on("/api/key", HTTP_GET, handleStatus);
     server.on("/api/key/diagnostics", HTTP_GET, handleDiagnostics);
     server.on("/api/key/start", HTTP_POST, handleStart);

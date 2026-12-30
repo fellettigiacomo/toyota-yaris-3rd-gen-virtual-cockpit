@@ -256,11 +256,10 @@ Refusal Engine::pair(uint32_t nowMs) {
 
 Refusal Engine::forget(uint32_t nowMs) {
     if (m_pending != DoorAction::None) return Refusal::Busy;
-    m_link.cancelPairing(nowMs);
+    m_link.forget(nowMs);
     m_recorder.cancel();
     wipe(m_pairing.secret, sizeof(m_pairing.secret));
     m_pairing = Pairing();
-    m_link.setPairing(m_pairing);
     m_progress = Progress();
     m_infoKnown = m_sampled = m_wrongKey = false;
     m_host.savePairing(m_pairing);

@@ -243,7 +243,7 @@ int main(int argc, char **argv) {
     LoggingWorld world(7, KEYLESS_LOGS);
     g_world = &world;
     world.key.metres = 1;
-    KeylessWeb::setupRoutes(g_web, {[] {}, [] { return false; }, [] { return true; }, [] { return true; }, [] { g_closed = true; }});
+    KeylessWeb::setupRoutes(g_web, {[] {}, [] { return g_web.hasHeader("X-Cockpit"); }, [] { return false; }, [] { return true; }, [] { return true; }, [] { g_closed = true; }});
 
     const int listener = socket(AF_INET, SOCK_STREAM, 0);
     const int yes = 1;

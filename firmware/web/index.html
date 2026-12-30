@@ -462,10 +462,9 @@ let editing = null;   // profile being edited: its index, -1 for a new one
 let pick = { screen: 0, scene: '' };
 
 async function api(path, body) {
-  const opt = { cache: 'no-store' };
+  const opt = { cache: 'no-store', headers: { 'X-Cockpit': '1' } };
   if (body !== undefined) {
     opt.method = 'POST';
-    opt.headers = { 'X-Cockpit': '1' };
     opt.body = new URLSearchParams(body);
   }
   const ctl = new AbortController();
@@ -812,6 +811,7 @@ $('uploadBtn').onclick = () => {
   form.append('firmware', f, f.name);
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/update');
+  xhr.setRequestHeader('X-Cockpit', '1');
   xhr.upload.onprogress = (e) => {
     if (e.lengthComputable) showProgress('Installing', Math.round(e.loaded * 100 / e.total),
       'Sending ' + f.name + ' to the cockpit. Keep this page open and the car on.');
