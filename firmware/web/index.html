@@ -1171,7 +1171,7 @@ function renderSetup() {
   if (done(4)) {
     setHtml($('kTry'), '<b>Now try it.</b> Nothing happens by itself while this set-up is open. ' + tryText(key.switches,
       'Get out with both keys on you and tap <b>Finish the set-up</b> below. Wait until the cockpit\'s screen is dark.')
-      + '<br>The page keeps these lines after you have tapped it.');
+      + 'The page keeps these lines after you have tapped it.');
   }
 }
 let doorError = '', pairError = '';
@@ -1191,10 +1191,12 @@ function tryText(on, first) {
     ? '<b>The car does NOT unlock by itself</b>: use your original key for that.'
     : '<b>The car does NOT lock by itself: always lock it with your original key.</b>')
     + '<ol style="margin:8px 0;padding-left:20px">' + list.map((s) => '<li>' + s + '</li>').join('') + '</ol>'
-    + (on.lock ? '<b>Make sure each time that you hear it lock</b>: without that, lock it with your original key. It does not lock, for one, if '
-      + 'somebody shuts the last door when you are already some steps away. ' : '')
-    + 'Do not leave this key in the car with somebody: moved about in there, it can make the car lock or unlock. '
-    + 'Keep the original keys on you. If a button of theirs does nothing at the first press, press it again.';
+    + '<b>From now on</b><ul style="margin:8px 0;padding-left:20px">' + [
+      on.lock && '<b>Hear it lock, every time</b>: without that, lock it with your original key. It does not lock, for one, if '
+        + 'somebody shuts the last door when you are already some steps away.',
+      'Do not leave this key in the car with somebody: moved about in there, it can make the car lock or unlock.',
+      'Keep the original keys on you. If a button of theirs does nothing at the first press, press it again.',
+    ].filter(Boolean).map((s) => '<li>' + s + '</li>').join('') + '</ul>';
 }
 
 function closedText(on) {

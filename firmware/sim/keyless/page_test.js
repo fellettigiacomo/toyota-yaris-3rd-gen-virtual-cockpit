@@ -102,12 +102,13 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     });
     await record('seat', () => world('seat'));
     await record('glovebox', () => world('glovebox'));
+    if (SHORT) await world('cover'); // under the shopping it sounds as if it were far away
     await record('boot', () => world('boot'));
     await record('away', async () => { await world('pocket'); await world('around'); await wait(500); }, async () => {
-      await world('walk', SHORT ? 11 : 25);
-      await wait(SHORT ? 2600 : 3800);
+      await world('walk', SHORT ? 17 : 25);
+      await wait(3800);
       await world('walk', 1.5);
-      await wait(SHORT ? 1800 : 3300);
+      await wait(SHORT ? 2600 : 3300);
     });
     // The hotspot falls asleep: an old picture must not look alive.
     await ctx.setOffline(true);
