@@ -54,6 +54,7 @@ it is to actually drive the distance.
 | `23_maint_updating_wled.png` | The cockpit up to date, WLED not: its new version on the way |
 | `24_maint_wled_restarting.png` | WLED has it, and is restarting |
 | `25_maint_wled_updated.png` | Back on the hotspot, WLED on the new version |
+| `26_maint_key_setup.png` | The key's guided set-up is open: the page has the steps |
 
 ## Notes on the scenes
 

@@ -1,7 +1,9 @@
 name: Build firmware
 
 # Build the real (non-demo) ESP32-S3 firmware on every commit and publish the
-# resulting .bin files as a downloadable artifact.
+# resulting .bin files as a downloadable artifact. The Bluetooth key's firmware
+# (remote/) is built next to it and added to the same release, by jobs of its
+# own: whatever goes wrong there, the cockpit's build comes out all the same.
 on:
   push:
   pull_request:
@@ -40,6 +42,16 @@ jobs:
       - name: Install PlatformIO
         # esptool pinned <5 so merge_bin's flag names below stay stable.
         run: pip install --upgrade platformio "esptool<5"
+
+      # What locks and unlocks the car, against a simulated one: no build goes
+      # out, and so none into the car, with this failing. About a minute.
+      - name: Test keyless entry on the simulated car
+        run: |
+          cmake -S sim/keyless -B "$RUNNER_TEMP/keyless"
+          cmake --build "$RUNNER_TEMP/keyless" --target keyless_test -j4
+          ctest --test-dir "$RUNNER_TEMP/keyless" -j4 --output-on-failure
+          g++ -std=c++17 -Iinclude -Isrc sim/parking_timer_test.cpp -o "$RUNNER_TEMP/parking_timer_test"
+          "$RUNNER_TEMP/parking_timer_test"
 
       # scripts/build_meta.py names the build after GITHUB_SHA and
       # GITHUB_RUN_NUMBER: the same commit and run version.json carries below.
@@ -99,7 +111,11 @@ jobs:
 
           **Over the air:** the cockpit installs this build by itself in maintenance mode
           (hold the lower phone button with the car still), or upload **firmware.bin**
-          from its settings page."
+          from its settings page.
+
+          **remote.uf2** is for the Bluetooth key, see
+          [remote/README.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/remote/README.md).
+          It is added a minute or so after the rest."
           printf '{"sha":"%s","run":%s,"size":%s,"date":"%s"}\n' \
             "${GITHUB_SHA:0:7}" "$GITHUB_RUN_NUMBER" "$(stat -c %s firmware.bin)" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > version.json
@@ -111,3 +127,63 @@ jobs:
             --title "Latest firmware (non-demo)" \
             --notes "$notes"
           gh release upload firmware-latest version.json --repo "$GITHUB_REPOSITORY"
+
+  key:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: remote
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-key-${{ runner.os }}-${{ hashFiles('remote/platformio.ini') }}
+          restore-keys: pio-key-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      # scripts/uf2.py makes remote.uf2 and checks it.
+      - name: Build the key's firmware
+        run: pio run
+
+      - name: Upload remote.uf2
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-${{ github.sha }}
+          if-no-files-found: error
+          path: remote/.pio/build/xiao/remote.uf2
+
+  # After the cockpit's release is out, never before it: `build` deletes the
+  # release and makes it anew.
+  publish-key:
+    needs: [build, key]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: remote-${{ github.sha }}
+
+      - name: Add remote.uf2 to the "latest" Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A later push may have replaced the release meanwhile, and brings its own.
+          target="$(gh release view firmware-latest --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)"
+          if [ "$target" != "$GITHUB_SHA" ]; then
+            echo "The release is of $target by now: left alone."
+            exit 0
+          fi
+          gh release upload firmware-latest remote.uf2 --clobber --repo "$GITHUB_REPOSITORY"

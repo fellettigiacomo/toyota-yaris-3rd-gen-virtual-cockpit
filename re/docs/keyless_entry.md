@@ -1,14 +1,17 @@
-# Keyless entry: what is known, and how to build it
+# Keyless entry
 
-The idea: the car unlocks when its owner walks up with a Bluetooth remote, and
-locks when they walk away. The car's side is solved: **a module on the CAN bus can
-lock and unlock this car, asleep too**, with the frame that a press of the remote
-makes. Tried on the car on 2026-12-27 and 28. The Bluetooth side has its hardware,
-ordered on 2026-12-29, and no code yet: start from [The remote](#the-remote) and
-[What to write](#what-to-write).
+The car unlocks when its owner walks up with a Bluetooth key in their pocket, and
+locks when they walk away. This page is how it works and why it is built so: what the
+car takes on its CAN bus (tried on the car on 2026-12-27 and 28), and
+[the firmware on both sides](#how-it-works), written and simulated on 2026-12-30 and
+**not tried on the boards or on the car yet**: see [what is left to see](#still-to-be-seen).
 
-Nothing in the repository transmits on the car's bus any more. The code of the
-tests is in the history: see [Code to start from](#code-to-start-from).
+- The key: [`remote/`](../../remote/README.md), how to load it and what its light says.
+- The cockpit's side: `firmware/lib/keyless/` (decisions and protocol, shared with the
+  key) and `firmware/src/keyless_*` (Bluetooth, CAN, storage, page).
+- Setting it up: the *Key* card of the
+  [maintenance page](../../README.md#maintenance-and-updates).
+- Without the car: [`firmware/sim/keyless/`](../../firmware/sim/keyless/README.md).
 
 ## Locking and unlocking
 
@@ -101,34 +104,79 @@ the locks and the turn signals have been tried.
 `… 00 00` turns them off: answered every time, but they light only with the car on.
 The length byte is `05`: `06` is refused for `14` and `15`.
 
-## The module in the car
+## How it works
 
-- **The cockpit itself.** It runs on permanent 12 V, tried on the car on 2026-12-29:
-  it stays powered and the screen goes dark with the car off. Its
-  [parking mode](../../README.md#parking-mode) already listens to the bus then, so
-  looking for the remote goes there (`listen()` in `firmware/src/parking.cpp`).
-- **Deep sleep is in the way**: 10 s after the bus goes quiet the ESP32 deep sleeps,
-  and only the bus or BOOT wakes it. With its radio off it cannot hear the remote,
-  so with a remote paired it has to scan, all the time or in short windows. That
-  costs battery: measure both the present consumption and the new one.
-- If it proves too much for the cockpit, a small ESP32 of its own, always powered from
-  the 12 V, with a 3.3 V CAN transceiver on the same two wires.
-- **Listen-only except while sending**, as the tests did: a node that does not
-  transmit cannot disturb the car. The legacy TWAI driver has to be uninstalled and
-  installed again to change mode. Any node acknowledges a frame, the Simplesoft
-  box included, so an acknowledge proves little.
-- **When not to send**: with the car on (`0x0B4` on the bus), moving, out of P
-  (`0x127` byte 5, high nibble, not 0) or, to lock, with a door open (`0x620`
-  byte 5: `20` FL, `10` FR, `04` RL, `08` RR). `0x631` with the car on has not
-  been tried.
-- **It must let the car sleep**: the bus counts as asleep after 3 s of silence, and
-  every frame sent wakes it. Its own consumption on the 12 V battery, a small one
-  on the hybrid, has to be measured.
-- Wiring: an SN65HVD230, on the wires the cockpit uses or on OBD-II pins 6 (CANH),
-  14 (CANL) and 4 or 5 (ground). RS to GND, or it does not transmit; 120 Ω jumper
-  open. If nobody acknowledges, check RS and the TX wire first.
+| | |
+|---|---|
+| Unlocks | the car is off and locked, the key comes from afar, is close enough, and has just answered right |
+| Locks | the car is off and unlocked, the doors are closed, and the key, which was close, is heard going away while it moves |
+| Never | with the ignition on, with a door open (to lock), more than 6 times in 10 minutes, or because the key is not heard any more |
 
-## The remote
+**Until the guided procedure is done and one of its two switches is on, none of this
+runs**: no Bluetooth, and nothing is ever sent on the bus.
+
+### The key proves itself, each time
+
+- The cockpit connects and sends 16 random bytes and what they are for; the key
+  answers with their AES-CMAC (RFC 4493), its movements and battery included. It is
+  asked about three times a second while connected, and once more, with "to
+  unlock" or "to lock" in the question, right before each command. An answer is good
+  for that question only: a recorded one is worth nothing. The first plan, a counter in
+  the advertisement, could be recorded far from the car and used later.
+- **Bluetooth's own bonding is not trusted, or used**: Arduino's BLE client, told by
+  the other side that it has lost its key, drops the bond and pairs again by
+  itself, with whoever that is. The secret is the project's own.
+- At pairing the cockpit makes the secret and hands it over on a connection
+  encrypted with LE Secure Connections, which the key checks. The key takes one only in
+  the first 60 s after its reset button. It stays in the flash of the two: not in the
+  log, not on the page, not in this repository.
+- What is left: **a relay** (two radios that carry the signal from a pocket to the car)
+  works, as with every keyless car, though only while the key moves; and somebody
+  active on the radio in the very minute of the pairing could get in between. Either
+  opens the doors. It does not start the car: only the original key does.
+
+### Near and far
+
+The signal's strength, smoothed, against two limits that the guided procedure
+measures: *near* (at the car) and *far*, always at least 4 dB below the weakest the key
+gets in the car or right next to it. If inside and 15 m away look too much alike, less
+than 10 dB apart, locking stays off.
+
+- "From afar" is: heard below *far*, or not heard for 30 s after it was last moving. A
+  key that said it was lying still has gone nowhere.
+- Passing right by the parked car with the key in a pocket opens it, and it closes
+  again behind you.
+- **A lock or unlock with the original remote rules** until the key has gone away and
+  come back, or the car has been driven.
+
+### In the cockpit
+
+- The search runs in [parking mode](../../README.md#parking-mode), `listen()` in
+  `firmware/src/parking.cpp`, once a second or so (270 ms every 1.3 s; all the time in
+  the first three minutes). The board does not deep sleep meanwhile. After 48 hours
+  parked it stops searching until the next drive, and sleeps as before.
+- Bluetooth holds 36 KB of internal RAM from the first moment of a start, used or not.
+  So a start of the board is either with it (parked and searching, or the guided
+  procedure) or without (the cockpit), and the board restarts between the two.
+- **Listen-only except while sending.** The driver is installed anew to transmit, and
+  again to go back. The release of a press is noted down in RTC memory before the press
+  goes out: a board that crashes in between sends it as the first thing at the next
+  start.
+- Two starts in a row that Bluetooth does not survive, or in which it does not start,
+  switch the search off, until it is switched back on on the page. The rest goes on.
+- Limits, times, search and the 48 hours are settings on the page. The log (what it did
+  and why, signals, faults) is always on, in the flash partition called `spiffs`; the page
+  downloads it with everything else worth knowing, and no secret.
+
+### Consumption
+
+From the data sheets, not measured: Bluetooth reception takes 93 mA on the ESP32-S3. At
+one fifth of the time that is some 20 mA more, on top of an ESP32 that stays awake
+(about 30 mA at 80 MHz): around 50 mA at 5 V, 25 mA at 12 V, a little over 1 Ah for 48
+hours. **Measure it**, on a small hybrid's 12 V battery, before leaving the car for a week
+with the limit raised.
+
+## The key's hardware
 
 Separate from the original key, on the same key ring. The original stays as it is,
 because **it is what starts the car**.
@@ -167,60 +215,42 @@ There is a reset button and no other: any button has to be added.
 - **Battery**: soldered to the BAT + and − pads on the back. Cut its connector off one
   wire at a time, or the two short. No converter needed. Get the firmware going
   on USB first.
-- **Flashing**: over USB-C, no probe. If the port does not show up, two quick presses of
-  reset bring up a USB drive that takes a `.uf2`.
-- **Which framework**: Zephyr's `xiao_ble/nrf52840/sense`, or Arduino with *Seeed nRF52
-  Boards*, the one Seeed recommends for Bluetooth and low consumption, not the
-  *mbed-enabled* one.
-- **Consumption**: the 2 MB flash chip on the board has to be put into deep power-down
-  (command `0xB9`, example on Seeed's page). Measure on battery, with the USB out.
+- **Flashing**: over USB-C, no probe: two quick presses of reset bring up a USB drive
+  that takes the `.uf2`.
+- **Framework**: PlatformIO with Adafruit's nRF52 core, whose platform does not know this
+  board: its definition, variant and linker script are in `remote/`.
 
-### How it should work
+## The cockpit's wiring
 
-- **A code that changes every time**, authenticated with a key that only the two
-  share (AES), with a counter so that a recorded one is refused. An advertisement
-  that is always the same can be copied by anybody.
-- **Two distances**: unlock above a signal strength, lock below a lower one and
-  only after a few seconds, or it will go back and forth at the edge. The
-  strengths are to be measured in a pocket, around the car and at 5 and 10 m.
-- **Silent when still**, with a motion sensor: it saves the battery, and at home
-  nobody can relay the signal to the car. While it is being carried that remains
-  possible, as with every keyless car. It opens the doors, but does not start the
-  car.
-- **A remote gone silent may only be lying still in the car or near it.** Silence alone
-  is not walking away: decide what locks the car, and never lock with the car on.
-- **The original key is the way in if this fails**: battery flat, lost pairing, a
-  crash. Keep it on you during the tests.
-
-## What to write
-
-1. **The remote's firmware**, in a folder of its own (`remote/`, say): asleep until
-   it moves, then a Bluetooth advertisement with the counter, its authentication
-   code and the battery's level.
-2. **The cockpit's receiver**: scan, check, and measure the signal strength first,
-   only logging it. There is no Bluetooth in the firmware yet; while driving, the
-   radio is also used by ESP-NOW for the cabin LEDs.
-3. **Locking and unlocking** in the cockpit, from the code at the
-   [end of this page](#code-to-start-from), once 1 and 2 are reliable.
-4. **Pairing**: the shared key is made on the devices and stays in their flash (NVS on
-   the cockpit). **Never in this repository**, which is public, as are its releases.
-   The counter must survive a flat battery and a restart, on both sides.
-
-The README says that the firmware cannot send anything to the car: to be corrected
-with step 3. A push to `main` publishes a release that the cockpit can install, so
-work on a branch until it has been tried.
+An SN65HVD230 on the wires the cockpit uses. **RS to GND, or it cannot transmit**; 120 Ω
+jumper open. If the page says that nobody on the CAN bus acknowledged, check RS and the
+TX wire first. Any node acknowledges a frame, the Simplesoft box included, so an
+acknowledge proves little.
 
 ## Still to be seen
+
+On the boards, for the first time:
+
+- The key at all: pins, motion sensor, consumption, how long a charge lasts.
+- How strong its signal is around, inside and away from this car: the guided procedure
+  measures it, and it may turn out that it cannot tell a key in the boot from one 15 m
+  away. Then it only unlocks.
+- Bluetooth next to the phone's hotspot on the ESP32-S3, and the board's consumption
+  while searching.
+
+On the car:
 
 - After a night or more: some ECUs may sleep deeper than after half an hour.
 - Whether the real remote still works at the first press after ours: its own
   count may be one that we have just sent.
 - Whether the car goes back to sleep as quickly after an unlock, and whether it
   locks itself again if no door is opened.
+- Whether a car locked by us opens from the inside. The guided procedure has it tried,
+  and does not allow automatic locking otherwise.
 
-## Code to start from
+## The tests' code
 
-Taken out of the firmware once the tests were done, and still in the history:
+In the history:
 
 ```bash
 git show 6abee14:firmware/src/door_test.cpp

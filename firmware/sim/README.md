@@ -60,6 +60,9 @@ cmake -B build -DCMAKE_PREFIX_PATH=$(brew --prefix)
 `./build/parking_timer_test` checks the timing of all that by itself, in no
 time.
 
+Keyless entry is not in here: it has a simulated car, key and radio of its own in
+[`keyless/`](keyless/README.md).
+
 ## Caveat
 
 This was written and reviewed by hand against LVGL 8.3's documented API and

@@ -6,12 +6,16 @@ A digital instrument cluster for a 2014 Toyota Yaris Hybrid, driven by the
 car's own CAN bus, reverse-engineered from scratch.
 
 - `firmware/` — the dashboard (ESP32-S3, LVGL 8.3) and a desktop simulator
+- `remote/` — the Bluetooth key of the [keyless entry](#keyless-entry) (nRF52840)
 - `re/` — CAN sniffer firmware, analysis scripts, sample logs and findings
 - `dbc/` — the decoded signals as a DBC file
 - `3d/` — Fusion 360 and 3MF files for the enclosure
 
-> **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`):
-> it cannot send anything to the car. Still, read the bring-up procedure in
+> **Safety.** The firmware only listens to the bus (`TWAI_MODE_LISTEN_ONLY`),
+> with one exception: [keyless entry](#keyless-entry), off until you have gone
+> through its set-up, locks and unlocks the doors. It transmits only then, for
+> about a second, with the car off: the frames that a press of the original
+> remote makes, and then back to listening. Read the bring-up procedure in
 > [`re/obd-capture-fw/README.md`](re/obd-capture-fw/README.md) before
 > connecting to a running car.
 
@@ -70,8 +74,32 @@ and any message on the bus wakes it up to listen again.
 - BOOT turns the cockpit on with the car off; a tap does not. Two minutes
   after the last press it goes dark again.
 - If no CAN data arrives at all, the screen goes dark after those two minutes.
+- With [keyless entry](#keyless-entry) on, it parks as soon as the driver's door
+  is opened with the car off, and searches for the key instead of sleeping, for
+  48 hours at most.
 - It needs permanent power (see [Hardware](#hardware)). On the radio's USB the
   board goes off with the car, and starts from scratch with it.
+
+## Keyless entry
+
+With a small Bluetooth key in a pocket the car unlocks as its owner arrives, and
+locks as they walk away. The key ([`remote/`](remote/README.md), a Seeed XIAO
+nRF52840 Sense) is silent while it lies still; the cockpit asks it for a fresh
+cryptographic answer before every command.
+
+- **Off until set up**: ten minutes at the car, step by step on the
+  [maintenance page](#maintenance-and-updates), card *Key*. It pairs the key,
+  measures its signal around, inside and away from the car, tries the locks, and
+  only then offers the two switches, unlocking and locking.
+- It never acts with the ignition on, never locks with a door open or because it
+  no longer hears the key, and gives way to the original remote.
+- The original key still works as always, and only it starts the car. **Keep it on
+  you**: written and simulated, not proven on the road yet.
+- The page has the settings and a diagnostics file to download, with what it did
+  and why.
+
+How it works, and what the car takes:
+[`re/docs/keyless_entry.md`](re/docs/keyless_entry.md).
 
 ## Profiles
 
@@ -109,8 +137,8 @@ QR code to its settings page. With no network around it opens its own,
 ![Maintenance](https://github.com/fellettigiacomo/toyota-yaris-3rd-gen-virtual-cockpit/blob/main/firmware/sim/screenshot/screenshots/13_maint_online_updated.png?raw=true)
 
 The [settings page](firmware/web/screenshots/) manages the profiles, the
-WiFi, the LED scenes and WLED's network, and installs a `firmware.bin` from
-the phone when there is no internet.
+[key](#keyless-entry), the WiFi, the LED scenes and WLED's network, and installs
+a `firmware.bin` from the phone when there is no internet.
 
 - A new build that does not start is rolled back by itself.
 - iPhone hotspot: turn on *Maximize Compatibility* (the ESP32 only sees 2.4 GHz).
@@ -131,6 +159,8 @@ the phone when there is no internet.
   [`firmware/src/steering_buttons.h`](firmware/src/steering_buttons.h), how
   it was traced in [`re/mode-button-test/`](re/mode-button-test/README.md)
 - Cabin LEDs: a second ESP32 with WLED, powered from the radio's USB
+- Bluetooth key: Seeed XIAO nRF52840 Sense and a 250 mAh LiPo
+  ([`remote/`](remote/README.md)); it needs the cockpit on permanent power
 
 ## Build
 
@@ -142,8 +172,11 @@ pio run -t upload            # dashboard
 pio run -e demo -t upload    # same UI replaying a recorded drive, no car needed
 ```
 
+The key: `cd remote && pio run`, see [`remote/README.md`](remote/README.md).
+
 Desktop simulator (SDL2, no board): see
-[`firmware/sim/README.md`](firmware/sim/README.md).
+[`firmware/sim/README.md`](firmware/sim/README.md). Keyless entry against a
+simulated car, key and radio: [`firmware/sim/keyless/`](firmware/sim/keyless/README.md).
 
 ## Capturing the bus
 
@@ -166,7 +199,7 @@ logs to SD is in [`re/obd-capture-fw/`](re/obd-capture-fw/).
 - [`re/docs/decoded_signals_summary.md`](re/docs/decoded_signals_summary.md) — quick table
 - [`re/docs/signal_findings.md`](re/docs/signal_findings.md) — method and evidence
 - [`re/docs/capture_survey.md`](re/docs/capture_survey.md) — full sweep of all IDs, open questions
-- [`re/docs/keyless_entry.md`](re/docs/keyless_entry.md) — locking and unlocking over CAN, and the Bluetooth remote to build for a keyless entry
+- [`re/docs/keyless_entry.md`](re/docs/keyless_entry.md) — locking and unlocking over CAN, and how the keyless entry works
 
 ## Status
 

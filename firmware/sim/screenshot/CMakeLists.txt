@@ -97,6 +97,7 @@ target_include_directories(screenshot BEFORE PRIVATE
     ${PROJECT_ROOT}/include
     ${PROJECT_ROOT}/src
     ${PROJECT_ROOT}/lib/ambient
+    ${PROJECT_ROOT}/lib/keyless
 )
 
 target_link_libraries(screenshot PRIVATE lvgl)
