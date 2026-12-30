@@ -109,7 +109,7 @@ The length byte is `05`: `06` is refused for `14` and `15`.
 | | |
 |---|---|
 | Unlocks | the car is off and locked, the key comes from afar, is close enough, and has just answered right |
-| Locks | the car is off and unlocked, the doors are closed, and the key, which was close, is heard going away while it moves |
+| Locks | the car is off and unlocked, the doors are closed, and the key, which has been close since the last one was shut, is heard going away while it moves |
 | Never | with the ignition on, with a door open (to lock), more than 6 times in 10 minutes, or because the key is not heard any more |
 
 **Until the guided procedure is done and one of its two switches is on, none of this
@@ -145,14 +145,30 @@ runs**: no Bluetooth, and nothing is ever sent on the bus.
 ### Near and far
 
 The signal's strength, smoothed, against two limits that the guided procedure
-measures: *near* (at the car) and *far*, always at least 4 dB below the weakest the key
+measures: *near* (at the car) and *far*, always at least 6 dB below the weakest the key
 gets in the car or right next to it. If inside and 15 m away look too much alike, less
 than 10 dB apart, locking stays off.
 
-- "From afar" is: heard below *far* for two seconds, or as the last thing before it was
-  not heard for 30 s. Silence alone is not: a key asleep on the back seat is silent too,
-  and the next bump would open the car. So somebody who leaves the car's range from one
-  moment to the next may have to use the original key on their return.
+- "From afar" is: heard moving below *far* for two seconds, or as the last thing before
+  it was not heard for 30 s. Silence alone is not: a key asleep on the back seat is silent
+  too, and the next bump would open the car. So the car may stay shut to somebody who
+  left its range from one moment to the next, locked it by hand, and is heard again
+  only when close to it: that takes the original key, or going 20 m away in the open.
+- **A key that gets covered up sounds like one that goes away**: in a jacket in the boot,
+  with the shopping on top, it loses 10 to 20 dB. So the key has to be at the car *after*
+  the last door was shut before it can leave it, the boot included. That only works if the
+  car reports its boot: which bit of `0x620` it is, if any, is not known, and the guided
+  procedure does not allow automatic locking until it has seen one that is none of the
+  four doors'. The price: if somebody else shuts the last door when the key is already
+  some metres away, the car does not lock.
+- A key that has been lying still needs twice the time below *far*: that is more likely
+  one left in the car, with somebody leaning on it.
+- **Somebody who stays in the car with the key**, sits on it or plays with it, can make
+  the car lock and unlock by itself. The inside handle opens it all the same.
+- At home, with the car 5 to 10 m from where the key is carried about, it may unlock now
+  and then. If the log shows it, raise *near* on the page.
+- If the car locks itself again because nobody has opened a door, it may be unlocked
+  again by a key next to it, twice at most.
 - Passing right by the parked car with the key in a pocket opens it, and it closes
   again behind you.
 - **A lock or unlock with the original remote rules** until the key has gone away and
@@ -173,10 +189,10 @@ than 10 dB apart, locking stays off.
   again to go back. The release of a press is noted down in RTC memory before the press
   goes out: a board that crashes in between sends it as the first thing at the next
   start.
-- A release that nobody acknowledges is sent up to six times, half a second apart: a
-  bad contact of two seconds does not leave a button pressed.
-- Two starts in a row that Bluetooth does not survive, or in which it does not start,
-  switch the search off, until it is switched back on on the page. The rest goes on.
+- A release that nobody acknowledges is sent up to six times, half a second apart, and
+  again when the car is next heard, or after ten seconds: three rounds at most.
+- Two starts in a row that Bluetooth does not survive, or in which it or the CAN driver
+  fails, switch the search off, until it is switched back on on the page. The rest goes on.
 - Limits, times, search and the 48 hours are settings on the page. The log (what it did
   and why, signals, faults) is always on, in the flash partition called `spiffs`; the page
   downloads it with everything else worth knowing, and no secret.
@@ -257,7 +273,10 @@ On the car:
 - Whether the real remote still works at the first press after ours: its own
   count may be one that we have just sent. The page says to press again.
 - Whether the car goes back to sleep as quickly after an unlock, and whether it
-  locks itself again if no door is opened.
+  locks itself again if no door is opened; and if it does, whether opening only the
+  boot keeps it from doing so, with the key put down in there.
+- Which bit of `0x620` byte 5 the boot is. During the guided procedure the log has every
+  change of that frame, whole: if it is not where it is looked for, it can be found there.
 - Whether a car locked by us opens from the inside. The guided procedure has it tried,
   and does not allow automatic locking otherwise.
 
