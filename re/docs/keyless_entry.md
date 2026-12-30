@@ -220,7 +220,7 @@ because **it is what starts the car**.
 |---|---|
 | Board | [Seeed XIAO nRF52840 Sense](https://wiki.seeedstudio.com/XIAO_BLE/), USB-C, 21 × 17.8 mm |
 | Battery | EEMB LP502030, 3.7 V 250 mAh LiPo with protection, 32 × 20.5 × 5.3 mm, 250 mA charge at most; red +, black − |
-| Case | [`3d/key/`](../../3d/key): two printed shells that snap together, 36.7 × 26.2 × 13.9 mm, PETG; [printing and assembly](../../remote/README.md#the-case) |
+| Case | [`3d/key/`](../../3d/key): two printed shells that snap together, 36.7 × 26.2 × 13.9 mm, ABS; [printing and assembly](../../remote/README.md#the-case) |
 
 The **Sense** is the one with the motion sensor. It is an nRF52840, not the newer
 nRF54L15: examples for the XIAO nRF54L15 have other pins. Not an ESP32, which

@@ -77,11 +77,30 @@ the board and the largest battery in the data sheet; not printed yet.
 
 ### Printing it
 
-PETG, 0.4 mm nozzle, 0.2 mm layers, 3 walls, 5 layers top and bottom, 30 % infill, no
-supports, no brim, as the parts lie in the file. PrusaSlicer may warn of floating bridge
-anchors in the top shell: leave supports off. About 6 g and 47 minutes, and 1 g and 9
-minutes for the test piece. No filament with carbon or metal in it: it shields the
-antenna. Black is fine, the lights have holes of their own.
+ABS, 0.4 mm nozzle, 0.2 mm layers, 3 walls, 5 layers top and bottom, 30 % infill, no
+supports, as the parts lie in the file. PrusaSlicer may warn of floating bridge anchors in
+the top shell: leave supports off. About 5 g and 47 minutes, and 1 g and 9 minutes for the
+test piece. No filament with carbon or metal in it: it shields the antenna. Black is fine,
+the lights have holes of their own.
+
+| | ABS |
+|---|---|
+| Nozzle | 245 to 255 °C, as the spool says |
+| Bed | 100 to 110 °C |
+| Fan | 0 to 20 %, more only on bridges |
+| Printer | closed, away from draughts; air the room |
+| Scale | 100.5 % on every part, or the slicer's shrinkage compensation, not both |
+| Brim | only if the corners lift, 2 to 3 mm |
+
+ABS shrinks as it cools. Measure the test piece's long side: 20.4 mm. If it is shorter,
+raise the scale a little, and use the same scale for everything. The finished case is
+36.65 mm long. Do not smooth it with acetone: it rounds off the snaps, the lever and the
+slots.
+
+The snaps are what ABS likes least, the back one most of all: its layers must be well
+fused. Close and open the empty case once, before the battery goes in. If it cracks or its
+layers part, print it again with a hotter nozzle and less fan. PETG does as well: 240 °C,
+bed at 80 °C, fan at 30 to 50 %, no scaling.
 
 Before printing, measure these, and change them in `key_case.py` if they are larger:
 
