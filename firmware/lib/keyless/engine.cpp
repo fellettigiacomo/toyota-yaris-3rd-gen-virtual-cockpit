@@ -274,7 +274,7 @@ Refusal Engine::record(Place place, uint32_t nowMs) {
     if (m_mode != Mode::Guided) return Refusal::NotGuided;
     if (!m_pairing.valid) return Refusal::NotPaired;
     if (!m_link.ready()) return Refusal::NotConnected;
-    if (m_recorder.active()) return Refusal::Busy;
+    if (m_recorder.active() || m_pending != DoorAction::None || m_link.pairingUnderWay()) return Refusal::Busy;
     m_recorder.begin(place, nowMs);
     return Refusal::None;
 }
@@ -314,7 +314,7 @@ void Engine::stopRecording(uint32_t nowMs) {
 Refusal Engine::command(DoorAction action, uint32_t) {
     if (m_mode != Mode::Guided) return Refusal::NotGuided;
     if (!m_pairing.valid) return Refusal::NotPaired;
-    if (m_pending != DoorAction::None || m_link.pairingUnderWay()) return Refusal::Busy;
+    if (m_pending != DoorAction::None || m_link.pairingUnderWay() || m_recorder.active()) return Refusal::Busy;
     if (!m_car.carOff(m_nowMs)) return Refusal::CarOn;
     if (action == DoorAction::Lock && m_car.doorsKnown && !m_car.doorsClosed()) return Refusal::DoorOpen;
     if (!m_link.confirm(purposeOf(action))) return Refusal::NotConnected;

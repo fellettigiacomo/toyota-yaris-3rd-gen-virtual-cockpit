@@ -2,6 +2,7 @@
 // mode plays a scripted update -- joining the hotspot, a check, a download,
 // the restart, back online -- so the simulator shows every state of the
 // screen. The screenshot renderer sets each state itself with simSet().
+#include "keyless_service.h"
 #include "maintenance.h"
 
 #include <Arduino.h>
@@ -73,3 +74,8 @@ void uiRunning() {}
 bool mayRestart() { return !g_active; }
 
 } // namespace Maintenance
+
+// Keyless entry has no part in the simulator: see sim/keyless for its own.
+namespace KeylessService {
+bool parkNow() { return false; }
+} // namespace KeylessService

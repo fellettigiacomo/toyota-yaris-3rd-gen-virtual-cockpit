@@ -116,6 +116,7 @@ target_include_directories(sim PRIVATE
     ${PROJECT_ROOT}/include
     ${PROJECT_ROOT}/src
     ${PROJECT_ROOT}/lib/ambient
+    ${PROJECT_ROOT}/lib/keyless
 )
 
 if(TARGET SDL2::SDL2)

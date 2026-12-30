@@ -152,6 +152,55 @@
   button.choice.on { border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan); }
   .swatch { width: 22px; height: 22px; border-radius: 6px; flex: none; }
   .editor h3 { margin: 0 0 4px; font-size: 20px; }
+  /* --- the key --- */
+  .key-setup main > .card:not(#keyCard):not(#exitCard) { display: none; }
+  .switch { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+  .switch + .switch { border-top: 1px solid var(--line); }
+  .switch .t { flex: 1; min-width: 0; }
+  .switch .t b { display: block; font-weight: 600; }
+  .switch .t span { display: block; font-size: 14px; color: var(--muted); }
+  button.sw {
+    width: 52px; height: 32px; border-radius: 999px; padding: 0; margin: 0; flex: none; position: relative;
+    background: #3a3f47; transition: background .2s;
+  }
+  button.sw::after {
+    content: ''; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--text); transition: transform .2s;
+  }
+  button.sw[aria-checked=true] { background: var(--green); }
+  button.sw[aria-checked=true]::after { transform: translateX(20px); }
+  button.sw:disabled { background: var(--line); }
+  button.sw:disabled::after { background: var(--muted); }
+  .step { border-top: 1px solid var(--line); }
+  .step > .top { display: flex; align-items: center; gap: 12px; padding: 14px 0; cursor: pointer; }
+  .num {
+    width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    border: 1px solid #3a3f47; font-size: 14px; font-weight: 700; color: var(--muted);
+  }
+  .num.now { border-color: var(--cyan); color: var(--cyan); }
+  .num.done { background: var(--green); border-color: var(--green); color: var(--bg); }
+  .num.bad { background: var(--amber); border-color: var(--amber); color: var(--bg); }
+  .top .t { flex: 1; min-width: 0; font-weight: 600; }
+  .top .s { font-size: 14px; color: var(--muted); font-weight: 400; display: block; }
+  .step.locked > .top { cursor: default; opacity: .55; }
+  .step > .body { padding: 0 0 16px; }
+  .body ol { margin: 0 0 12px; padding-left: 22px; }
+  .body li { margin-bottom: 8px; }
+  .sub { border-top: 1px solid var(--line); }
+  .sub > .top { display: flex; align-items: center; gap: 10px; padding: 10px 0; cursor: pointer; }
+  .sub > .body { padding: 0 0 12px; }
+  .sub .num { width: 24px; height: 24px; font-size: 12px; }
+  .timer { font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
+  .box { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0; font-size: 14px; }
+  .box.amber { border-color: rgba(255,176,32,.5); } .box.green { border-color: rgba(53,217,75,.5); }
+  .box.red { border-color: rgba(224,58,47,.6); } .box.cyan { border-color: rgba(0,229,255,.45); }
+  details { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .setting { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .setting .t { flex: 1; min-width: 0; font-size: 14px; }
+  .setting .t span { display: block; color: var(--muted); font-size: 13px; }
+  .setting input { width: 86px; padding: 9px 10px; text-align: right; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-family: inherit; font-size: 16px; }
   footer { text-align: center; margin-top: 16px; }
 </style>
 </head>
@@ -189,6 +238,107 @@
       <button class="danger" id="pDelete">Delete profile</button>
       <div class="msg" id="pMsg"></div>
     </div>
+  </section>
+
+  <!-- Keyless entry (src/keyless_web.cpp). In the guided set-up, a start of
+       the board of its own, this card and the closing one are all there is. -->
+  <section class="card hidden" id="keyCard">
+    <div class="head"><h2>Key</h2><span class="small muted" id="kHead"></span></div>
+
+    <div id="kHome">
+      <p class="small muted" id="kIntro">With the Bluetooth key in your pocket the car unlocks when you arrive and
+        locks when you walk away. None of this is on until you have been through the set-up.</p>
+      <div class="box red hidden" id="kCut"><b>Switched off after a fault.</b> <span id="kCutText"></span>
+        <button class="secondary" id="kEnable">Switch Bluetooth back on</button></div>
+      <div id="kAuto" class="hidden"></div>
+      <div class="status muted" id="kSearch"><span class="dot"></span><span></span></div>
+      <div class="msg" id="kHomeMsg"></div>
+      <div id="kStartBox">
+        <div class="box">
+          <b>The set-up takes about ten minutes</b>, at the parked car. You need:
+          <ul style="margin:8px 0 0;padding-left:20px">
+            <li>the car switched off, in the open if you can, with some 20 steps of clear ground on one side;</li>
+            <li>the Bluetooth key, charged;</li>
+            <li><b>your original keys, in your pocket all the time</b>: they always work, whatever happens here;</li>
+            <li>this phone, with the cockpit on its hotspot. <span id="kNet"></span></li>
+          </ul>
+        </div>
+        <button id="kStart">Start the set-up</button>
+        <div class="msg" id="kStartMsg"></div>
+        <p class="hint">The cockpit restarts, and this page comes back by itself with the first step within a minute.
+          Meanwhile, on an iPhone, open <b>Settings › Personal Hotspot</b> and stay there until the cockpit's screen
+          shows a code: then come back here. If this page does not come back, scan that code.</p>
+      </div>
+    </div>
+
+    <div id="kSetup" class="hidden">
+      <div class="status muted" id="kLink" style="margin:0 0 6px"><span class="dot"></span><span></span></div>
+      <p class="small muted" id="kLinkHint"></p>
+
+      <div class="step" id="s1"><div class="top"><span class="num"></span><span class="t">Pair the key<span class="s"></span></span></div>
+        <div class="body">
+          <ol>
+            <li>Hold the key within a metre of the cockpit.</li>
+            <li>Press its reset button once: the tiny one next to the USB socket. The light tells how the key is:
+              <b>green</b> for three seconds, all is well; <b>red flashes</b>, a fault, which is named here once
+              paired. No light at all: the key is empty or its firmware is not on it.</li>
+            <li>Within a minute, tap Pair.</li>
+          </ol>
+          <button id="kPair">Pair</button>
+          <div class="msg" id="kPairMsg"></div>
+          <p class="hint">Pressed it twice by mistake? The light then pulses, for loading firmware: press once more.</p>
+        </div></div>
+
+      <div class="step" id="s2"><div class="top"><span class="num"></span><span class="t">Measure the range<span class="s"></span></span></div>
+        <div class="body">
+          <p class="small muted">How strong the key's signal is around the car, inside it, and 15 m away. The cockpit does
+            the measuring: put the phone in a pocket, let it lock or lose the page, nothing stops. The set-up picks its
+            limits from this, so do it as you would on any day.</p>
+          <div id="kPlaces"></div>
+          <div class="box hidden" id="kVerdict"></div>
+        </div></div>
+
+      <div class="step" id="s3"><div class="top"><span class="num"></span><span class="t">Try the locks<span class="s"></span></span></div>
+        <div class="body">
+          <p class="small muted">Sit in the driver's seat with both keys on you, the original ones and this one, and close
+            all the doors.</p>
+          <div class="sub"><div class="top" style="cursor:default"><span class="num" id="kT1">1</span><span class="t">Tap Lock and listen: the car locks</span></div></div>
+          <div class="sub"><div class="top" style="cursor:default"><span class="num" id="kT2">2</span><span class="t">Tap Unlock: it unlocks</span></div></div>
+          <div class="sub"><div class="top" style="cursor:default"><span class="num" id="kT3">3</span><span class="t">Tap Lock again, wait until it
+            has locked, then pull the inside handle: the driver's door must open<span class="s">A car locked by this key must never keep anyone in.</span></span></div></div>
+          <div class="choices" style="margin-top:12px"><button id="kLock" style="margin:0">Lock</button><button id="kUnlock" style="margin:0">Unlock</button></div>
+          <div class="msg" id="kDoorMsg"></div>
+          <div class="row" style="margin-top:8px"><span class="muted">The car says</span><span class="value" id="kCar">–</span></div>
+          <div class="box cyan hidden" id="kInside"><b>Locked. Now pull the inside handle of the driver's door.</b><br>
+            If it does not open, tap Unlock or use the original key, and leave automatic locking off.</div>
+        </div></div>
+
+      <div class="step" id="s4"><div class="top"><span class="num"></span><span class="t">Make it automatic<span class="s"></span></span></div>
+        <div class="body">
+          <div id="kSwitches"></div>
+          <div class="msg" id="kSwMsg"></div>
+          <div class="box cyan hidden" id="kTry"><b>Now try it.</b> Nothing happens by itself while this set-up is open. So:
+            <ol style="margin:8px 0 0;padding-left:20px">
+              <li>get out with both keys on you, and tap <b>Finish the set-up</b> below: the cockpit's screen goes dark
+                within seconds;</li>
+              <li>close all the doors and walk away, 15 m or more: you hear the car lock;</li>
+              <li>stay there for half a minute, then come back: it unlocks as you get to it.</li>
+            </ol>
+            If one of them does not happen, use the original key, open maintenance again and download the diagnostics.
+            Keep the original keys on you for the first days.</div>
+        </div></div>
+    </div>
+
+    <details id="kMore"><summary>Settings and diagnostics</summary>
+      <p class="hint">The set-up fills in the two signal limits; the rest is best left alone. A signal nearer to 0 is a
+        stronger one.</p>
+      <div id="kSettings"></div>
+      <div class="msg" id="kSetMsg"></div>
+      <a class="button" id="kDiag" href="/api/key/diagnostics" download="yaris-key-diagnostics.txt" style="background:transparent;color:var(--text);border:1px solid var(--line)">Download the diagnostics</a>
+      <p class="hint">What the cockpit did and why, with signals and faults. It holds no secret: safe to send to whoever
+        is helping you.</p>
+      <button class="danger" id="kForget">Forget the key</button>
+    </details>
   </section>
 
   <section class="card">
@@ -262,8 +412,9 @@
     <div class="msg" id="apMsg"></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="exitCard">
     <button class="danger" id="exitBtn" style="margin-top:0">Close maintenance</button>
+    <div class="msg" id="exitMsg"></div>
     <p class="hint" style="text-align:center">or hold <b>↓</b> on the steering wheel</p>
   </section>
   <footer class="small muted" id="foot"></footer>
@@ -274,6 +425,7 @@ const $ = (id) => document.getElementById(id);
 let st = null;              // last /api/status
 let busy = false;           // an upload is going out from this page
 let lost = 0;               // status polls missed in a row
+let ended = false;          // maintenance was closed from here
 let wledSsidEdited = false; // WLED's name follows the status until typed in
 
 const NOTES = {
@@ -313,6 +465,7 @@ async function api(path, body) {
   const opt = { cache: 'no-store' };
   if (body !== undefined) {
     opt.method = 'POST';
+    opt.headers = { 'X-Cockpit': '1' };
     opt.body = new URLSearchParams(body);
   }
   const ctl = new AbortController();
@@ -348,6 +501,7 @@ function status(id, color, text) {
 
 function render(s) {
   st = s;
+  document.body.classList.toggle('key-setup', s.keySetup);
   const hotspot = s.own;
   $('connDot').className = 'dot ' + (hotspot ? 'cyan' : 'green');
   $('connText').textContent = hotspot
@@ -393,15 +547,17 @@ function render(s) {
 }
 
 async function poll() {
+  if (ended) return;
   try {
     const first = !st;
     render(await api('/api/status'));
     lost = 0;
-    if (!prof) loadProfiles();
+    if (!prof && !st.keySetup) loadProfiles();
     // Nothing saved yet: the list is what the page is for. Otherwise a scan
     // waits for a tap (it pauses the radio for a moment).
     if (first && !st.saved) scan();
   } catch (e) {
+    if (ended) return;
     if (++lost >= 2) {
       $('connDot').className = 'dot red';
       $('connText').textContent = st && st.phase === 'restarting'
@@ -617,9 +773,17 @@ $('apBtn').onclick = async () => {
 };
 
 $('exitBtn').onclick = async () => {
-  try { await api('/api/exit', {}); } catch (e) {}
+  const setup = st && st.keySetup;
+  try {
+    await api(setup ? '/api/key/finish' : '/api/exit', {});
+  } catch (e) {
+    if (setup) return msg('exitMsg', e.message);
+  }
+  ended = true;
   document.querySelector('main').innerHTML =
-    '<div class="eyebrow">Yaris Cockpit</div><h1>Closed</h1><p class="muted">Maintenance mode is off. You can close this page.</p>';
+    '<div class="eyebrow">Yaris Cockpit</div><h1>Closed</h1><p class="muted">Maintenance mode is off. You can close this page.</p>' +
+    (setup ? '<p class="muted">The cockpit\'s screen goes dark in a few seconds. From then on the car locks when you walk ' +
+      '15 m away with the doors closed, and unlocks when you come back, as far as you have switched them on.</p>' : '');
 };
 
 for (const t of document.querySelectorAll('.toggle')) {
@@ -673,7 +837,395 @@ $('uploadBtn').onclick = () => {
   xhr.send(form);
 };
 
+// --- the key -------------------------------------------------------------------
+
+let key = null;       // last /api/key
+let keyTimer = null;
+let openStep = null;  // the one shown; at first the first one not done
+let openPlace = null; // likewise, opened by hand
+let restartingForKey = 0;
+
+const PLACES = [
+  { id: 'around', name: 'Around the car', text: `
+    <ol><li>Put the key in the pocket you always carry it in, and close all the doors.</li>
+    <li>Stand at the driver's door and tap Start.</li>
+    <li>Walk round the car, one step away from it, the back included. One or two rounds, no hurry.</li>
+    <li>Back at the driver's door, tap Stop. It stops by itself after a minute.</li></ol>` },
+  { id: 'seat', name: 'Inside: on the seat', text: `
+    <ol><li>Lay the key on the front passenger seat. Get out, close all the doors, and stay next to the car.</li>
+    <li>Tap Start and wait: it stops by itself after 20 seconds.</li></ol>` },
+  { id: 'glovebox', name: 'Inside: in the glovebox', text: `
+    <ol><li>Put the key in the glovebox and shut it. Get out and close all the doors.</li>
+    <li>Tap Start and wait 20 seconds.</li></ol>` },
+  { id: 'boot', name: 'Inside: in the boot', text: `
+    <ol><li>Put the key in the boot, where the shopping goes, and close it. Your original keys stay on you.</li>
+    <li>Tap Start and wait 20 seconds. Then take the key out again.</li></ol>` },
+  { id: 'away', name: 'Walking away and back', text: `
+    <ol><li>Put the key back in its pocket, and this phone in another. Doors closed.</li>
+    <li>From the driver's door tap Start, and walk straight away from the car: 15 m, some 20 steps.</li>
+    <li>Turn round, come back to the door, and tap Stop. This page may lose the cockpit on the way and find it again
+      by itself: the measuring goes on. It stops by itself after a minute.</li></ol>` },
+];
+const PLACE_FAULTS = {
+  short: () => 'Stopped too early: do it again, a little longer.',
+  gaps: () => 'The key was not heard often enough. Press its reset once, wait for “connected” above, and do it again.',
+  still: () => 'The key was hardly moving: it has to be in your pocket while you walk. Do it again.',
+  near: () => 'The signal hardly dropped. Walk further, straight away from the car, and do it again.',
+};
+const PAIR_FAULTS = {
+  not_found: 'No key heard. Press its reset once, look for the green light, hold it near the cockpit and tap Pair again.',
+  closed: 'The key was heard, but it only takes a pairing in the first minute after a reset. Press reset once, then tap Pair again.',
+  lost: 'The connection broke off. Press the key\'s reset once and tap Pair again.',
+  encryption: 'The connection could not be encrypted. Press the key\'s reset once and tap Pair again.',
+  storage: 'The key could not store the secret. Press its reset: with three red flashes, its memory is at fault.',
+};
+const KEY_FAULTS = [ // bit n: n + 1 red flashes
+  'the motion sensor does not answer: the key cannot tell when it moves, and goes silent',
+  'the motion sensor cannot wake the key up: it may go silent while you walk',
+  'the key cannot store its secret',
+  'its Bluetooth did not start',
+  'the battery is nearly empty: charge it',
+  'its encryption self-test failed',
+];
+const SETTINGS = { // name, unit, what it does
+  near: ['Unlocks from', 'dBm', 'the signal at which the key counts as being at the car'],
+  far: ['Locks below', 'dBm', 'the signal at which the key counts as gone'],
+  nearMs: ['Near for', 'ms', 'this long, before unlocking'],
+  farMs: ['Far for', 'ms', 'this long, before locking'],
+  lostS: ['Silence', 's', 'not heard for this long while it was moving: it may unlock again on its return. Never locks'],
+  closedS: ['Doors closed for', 's', 'this long, before locking'],
+  scanOnMs: ['Listens for', 'ms', 'at each search: more finds the key sooner'],
+  scanEveryMs: ['Searches every', 'ms', 'more often finds the key sooner and uses more of the car\'s battery'],
+  eagerS: ['Searches without pause for', 's', 'after parking'],
+  pollMs: ['Asks the key every', 'ms', 'while connected'],
+  parkHours: ['Stops searching after', 'h', 'of parking, until the next drive'],
+  maxCommands: ['At most', 'times', 'it locks or unlocks by itself in ten minutes'],
+};
+
+const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+const setHtml = (e, html) => { if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; } };
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+
+// Built once: what a poll then changes is only text and classes, so that a tap
+// or a number being typed is never pulled from under the finger.
+for (const p of PLACES) {
+  const e = el(`<div class="sub" id="p_${p.id}"><div class="top"><span class="num"></span><span class="t">${p.name}<span class="s"></span></span></div>
+    <div class="body">${p.text}<div class="timer hidden"></div><button></button><div class="msg"></div></div></div>`);
+  e.querySelector('.top').onclick = () => { openPlace = openPlace === p.id ? '' : p.id; renderKey(); };
+  e.querySelector('button').onclick = async (ev) => {
+    ev.target.disabled = true;
+    const on = key && key.recording;
+    try {
+      await api(on ? '/api/key/record/stop' : '/api/key/record', { place: p.id });
+      openPlace = on ? null : p.id;
+      e.lastElementChild.lastElementChild.textContent = '';
+    } catch (err) { p.error = err.message; }
+    pollKey();
+  };
+  $('kPlaces').appendChild(e);
+}
+for (const box of ['kAuto', 'kSwitches']) {
+  for (const [action, title] of [['unlock', 'Unlock when I arrive'], ['lock', 'Lock when I walk away']]) {
+    const e = el(`<div class="switch"><div class="t"><b>${title}</b><span></span></div>
+      <button class="sw" role="switch" aria-label="${title}" data-action="${action}"></button></div>`);
+    e.querySelector('button').onclick = async (ev) => {
+      const out = box === 'kAuto' ? 'kHomeMsg' : 'kSwMsg';
+      try {
+        await api('/api/key/switch', { action, on: ev.target.getAttribute('aria-checked') === 'true' ? 0 : 1 });
+        msg(out, '');
+      } catch (err) { msg(out, err.message); }
+      pollKey();
+    };
+    $(box).appendChild(e);
+  }
+}
+for (const n of [1, 2, 3, 4]) {
+  $('s' + n).querySelector('.top').onclick = () => {
+    if ($('s' + n).classList.contains('locked')) return;
+    openStep = openStep === n ? 0 : n;
+    renderKey();
+  };
+  if (n === 4) continue;
+  const next = el('<button class="hidden">Next step</button>');
+  next.onclick = () => { openStep = n + 1; renderKey(); $('s' + (n + 1)).scrollIntoView({ behavior: 'smooth' }); };
+  $('s' + n).lastElementChild.appendChild(next);
+}
+
+const recorded = () => PLACES.filter((p) => key.places[p.id].done).length;
+const done = (n) => n === 1 ? key.paired : n === 2 ? !!key.verdict
+  : n === 3 ? key.worked.unlock && key.worked.lock && key.worked.inside : key.switches.unlock || key.switches.lock;
+const mayOpen = (n) => n === 1 || (n < 4 ? done(n - 1) : key.switches.mayUnlock || key.switches.mayLock);
+
+function head(id, state, text) {
+  const n = $(id).querySelector('.num');
+  n.className = 'num ' + state;
+  n.textContent = state === 'done' ? '✓' : state === 'bad' ? '!' : id.slice(-1);
+  $(id).querySelector('.top .s').textContent = text;
+}
+
+function keyFaults() {
+  const f = key.key ? KEY_FAULTS.filter((_, i) => key.key.faults >> i & 1) : [];
+  return f.length ? 'Fault: ' + f.join('; ') + '.' : '';
+}
+
+function renderSwitches(box) {
+  for (const b of $(box).querySelectorAll('.sw')) {
+    const lock = b.dataset.action === 'lock';
+    const on = lock ? key.switches.lock : key.switches.unlock;
+    const may = lock ? key.switches.mayLock : key.switches.mayUnlock;
+    b.setAttribute('aria-checked', on);
+    b.disabled = !on && !may;
+    let why = '';
+    if (may || on) {
+      why = lock ? 'With the car off and all doors closed, when the key is heard going away. Never just because it has gone silent.'
+        : 'When the key comes from afar and the car is locked.';
+    } else if (key.verdict && !(lock ? key.verdict.lock : key.verdict.unlock)) {
+      why = 'Not possible: near and far look too much alike in step 2.';
+    } else {
+      why = 'Finish the steps before this one first.';
+    }
+    b.previousElementSibling.querySelector('span').textContent = why;
+  }
+}
+
+function renderHome() {
+  const cut = key.search === 'cut_off';
+  show('kIntro', !key.paired);
+  show('kCut', cut);
+  $('kCutText').textContent = 'Bluetooth failed twice in a row while the car was parked, so the search for the key is off. The rest of the cockpit works as always.';
+  show('kAuto', key.paired);
+  if (key.paired) renderSwitches('kAuto');
+  const on = key.switches.unlock || key.switches.lock;
+  status('kSearch', !key.paired ? 'muted' : cut ? 'red' : key.search === 'over' ? 'amber' : on ? 'green' : 'muted',
+    !key.paired || cut ? '' : key.search === 'over' ? 'Not searching any more until the next drive'
+      : on ? 'Looks for the key while the car is parked' : 'Off: the cockpit does not look for the key');
+  $('kHead').textContent = key.paired ? 'Paired' : 'Not set up';
+  $('kStart').textContent = key.paired ? 'Open the set-up again' : 'Start the set-up';
+  $('kStart').className = key.paired ? 'secondary' : '';
+  $('kStart').disabled = key.own || !key.network || cut || !!restartingForKey;
+  setHtml($('kNet'), !key.network ? '<b>Not yet</b>: save it under “Wi-Fi for updates” below first.'
+    : key.own ? '<b>Not yet</b>: the cockpit is on its own network, where Bluetooth is not reliable. Turn the hotspot on, close maintenance, and open it again.'
+      : '<b>It is.</b>');
+}
+
+function renderPlaces() {
+  const first = PLACES.find((p) => !key.places[p.id].done);
+  const active = key.recording && key.recording.place;
+  const open = active || (openPlace !== null ? openPlace : first && first.id);
+  for (const p of PLACES) {
+    const e = $('p_' + p.id), s = key.places[p.id];
+    const [top, body] = e.children;
+    const num = top.querySelector('.num');
+    num.className = 'num ' + (s.fault ? 'bad' : s.done ? 'done' : open === p.id ? 'now' : '');
+    num.textContent = s.fault ? '!' : s.done ? '✓' : PLACES.indexOf(p) + 1;
+    top.querySelector('.s').textContent = s.done ? 'usually ' + s.median + ' dBm, from ' + s.min + ' to ' + s.max : '';
+    body.classList.toggle('hidden', open !== p.id);
+    const timer = body.querySelector('.timer'), b = body.querySelector('button'), m = body.querySelector('.msg');
+    const on = active === p.id;
+    timer.classList.toggle('hidden', !on);
+    if (on) timer.textContent = key.recording.seconds + ' s';
+    b.textContent = on ? (key.recording.seconds < s.minS ? 'Stop (from ' + s.minS + ' s)' : 'Stop')
+      : s.done || s.fault ? 'Do it again' : 'Start';
+    b.className = s.done && !on && !s.fault ? 'secondary' : '';
+    b.disabled = on ? key.recording.seconds < s.minS : !key.connected || !!active;
+    const text = on ? 'Measuring: ' + key.recording.answers + ' answers from the key so far.'
+      : s.fault ? PLACE_FAULTS[s.fault]() + (s.done ? ' Until then the earlier measurement counts.' : '')
+        : !key.connected ? 'Waiting for the key to connect: see above.' : p.error || '';
+    if (on) p.error = '';
+    m.textContent = text;
+    m.className = 'msg' + (on ? ' ok' : text ? ' err' : '');
+  }
+}
+
+function renderSetup() {
+  $('kHead').textContent = 'Set-up';
+  const signal = key.signal && key.signal.agoMs < 3000 ? ' · ' + key.signal.dbm + ' dBm' : '';
+  let link = ['muted', 'Not paired yet'], hint = '';
+  if (key.radioFailed) {
+    link = ['red', 'Bluetooth did not start'];
+    hint = 'Close the set-up below and start it again. If it goes on, download the diagnostics.';
+  } else if (key.pairing) {
+    link = ['cyan', 'Pairing…'];
+  } else if (key.wrongKey) {
+    link = ['red', 'The key answers wrongly'];
+    hint = 'It has been paired with something else since. Go back to step 1 and pair it again.';
+  } else if (key.connected) {
+    link = ['green', 'Key connected' + signal];
+  } else if (key.paired) {
+    link = ['amber', 'Waiting for the key…'];
+    hint = 'Lying still it goes silent. Shake it, or press its reset once: it then stays on for half an hour.';
+  }
+  status('kLink', link[0], link[1]);
+  $('kLinkHint').textContent = hint;
+  show('kLinkHint', !!hint);
+
+  if (openStep === null || (openStep && !mayOpen(openStep))) openStep = [1, 2, 3, 4].find((n) => !done(n) && mayOpen(n)) || 4;
+  for (const n of [1, 2, 3, 4]) {
+    $('s' + n).classList.toggle('locked', !mayOpen(n));
+    const body = $('s' + n).lastElementChild;
+    body.classList.toggle('hidden', openStep !== n);
+    if (n === 4) continue;
+    const next = body.lastElementChild;
+    next.classList.toggle('hidden', !mayOpen(n + 1) || (n === 2 && !!key.recording));
+    const early = n === 3 && !done(3) && key.verdict && key.verdict.lock; // the handle has not been tried
+    next.textContent = early ? 'Go on without automatic locking' : 'Next step';
+    next.classList.toggle('secondary', !!early);
+  }
+  const state = (n) => done(n) ? 'done' : mayOpen(n) ? 'now' : '';
+
+  // 1
+  const faults = keyFaults();
+  head('s1', key.paired && faults ? 'bad' : state(1), !key.paired ? '' : key.key
+    ? 'Version ' + key.key.version + ' · battery ' + key.key.battery + '% · ' + (faults ? 'self-test failed' : 'self-test passed')
+    : 'Paired');
+  $('kPair').textContent = key.pairing ? 'Cancel' : key.paired ? 'Pair again, or another key' : 'Pair';
+  $('kPair').className = key.pairing || key.paired ? 'secondary' : '';
+  $('kPair').disabled = key.radioFailed || !!key.recording;
+  if (key.pairing) msg('kPairMsg', 'Looking for the key and handing it its secret: a few seconds.', true);
+  else if (key.pairingFault) msg('kPairMsg', PAIR_FAULTS[key.pairingFault]);
+  else if (key.paired && faults) msg('kPairMsg', faults);
+  else msg('kPairMsg', key.paired ? 'Paired. The light on the key does not matter any more.' : '', true);
+
+  // 2
+  const v = key.verdict;
+  head('s2', v && !v.lock ? 'bad' : state(2), v ? (v.lock ? 'Near and far are easy to tell apart' : 'Too little difference to lock by itself')
+    : mayOpen(2) ? recorded() + ' of ' + PLACES.length + ' measured' : '');
+  renderPlaces();
+  show('kVerdict', !!v);
+  if (v) {
+    $('kVerdict').className = 'box ' + (v.lock && v.unlock ? 'green' : 'amber');
+    const gap = v.base - v.away;
+    setHtml($('kVerdict'), v.lock && v.unlock
+      ? `<b>The margin is enough.</b> At the car, or left inside it, the key is never weaker than ${v.base} dBm; 15 m away it is
+         down to ${v.away}. It unlocks from ${v.near} and locks below ${v.far}.`
+      : v.unlock
+        ? `<b>Enough to unlock, not to lock.</b> The key left in the car can be as weak (${v.base} dBm) as in your pocket 15 m away
+           (${v.away} dBm): only ${gap} dB between them. Automatic locking stays off, so that it never locks your keys in. You can go
+           on with step 3 without it, or measure again: the key in another pocket, or walking further away.`
+        : `<b>Not enough.</b> Around the car the key reads ${v.near} dBm and 15 m away ${v.away}: too much alike. Measure “Around the car” and
+           “Walking away and back” again, in the open, with the key in another pocket.`);
+  }
+
+  // 3
+  const w = key.worked, c = key.command;
+  head('s3', state(3), done(3) ? 'Locks, unlocks, and opens from the inside' : '');
+  const mark = (id, ok, n) => { $(id).className = 'num' + (ok ? ' done' : ''); $(id).textContent = ok ? '✓' : n; };
+  mark('kT1', w.lock, 1); mark('kT2', w.unlock, 2); mark('kT3', w.inside, 3);
+  const running = c.state === 'asking' || c.state === 'sending';
+  $('kLock').disabled = $('kUnlock').disabled = running || !key.connected;
+  $('kLock').className = w.lock && !w.unlock ? 'secondary' : '';
+  $('kUnlock').className = w.unlock || !w.lock ? 'secondary' : '';
+  if (running) msg('kDoorMsg', c.state === 'asking' ? 'Asking the key…' : 'Telling the car…', true);
+  else if (c.state === 'over') {
+    const verb = c.action === 'lock' ? 'locked' : 'unlocked';
+    msg('kDoorMsg', c.done ? 'Done: the car reports that it is ' + verb + '.'
+      : c.result === 'already so' ? 'The car was already ' + verb + ': tap ' + (c.action === 'lock' ? 'Unlock' : 'Lock') + ' first, then this again.'
+        : 'Not done: ' + c.result + '. Try again; if it goes on, download the diagnostics.', c.done);
+  } else if (doorError) msg('kDoorMsg', doorError);
+  else msg('kDoorMsg', '');
+  $('kCar').textContent = ({ locked: 'Locked', unlocked: 'Unlocked', mixed: 'Some doors locked', unknown: 'Nothing yet' })[key.car.locks]
+    + (key.car.doors === 'open' ? ' · a door is open' : key.car.doors === 'closed' ? ' · doors closed' : '');
+  show('kInside', key.waitingInside);
+
+  // 4
+  head('s4', state(4), done(4) ? [key.switches.unlock && 'unlocks', key.switches.lock && 'locks'].filter(Boolean).join(' and ') + ' by itself' : '');
+  renderSwitches('kSwitches');
+  show('kTry', done(4));
+}
+let doorError = '';
+
+function renderSettings() {
+  const box = $('kSettings');
+  if (!box.children.length) {
+    for (const s of key.settings) {
+      const [name, unit, what] = SETTINGS[s.key] || [s.key, '', ''];
+      const e = el(`<label class="setting"><span class="t">${name}<span>${what} (${s.min} to ${s.max} ${unit})</span></span>
+        <input type="text" id="set_${s.key}" autocomplete="off"></label>`);
+      const input = e.querySelector('input');
+      input.onchange = async () => {
+        try {
+          await api('/api/key/setting', { key: s.key, value: input.value.trim() });
+          msg('kSetMsg', name + ': saved.', true);
+        } catch (err) { msg('kSetMsg', name + ': ' + err.message); }
+        input.blur();
+        pollKey();
+      };
+      box.appendChild(e);
+    }
+  }
+  for (const s of key.settings) {
+    const input = $('set_' + s.key);
+    if (document.activeElement !== input) input.value = s.value;
+  }
+}
+
+function renderKey() {
+  if (!key) return;
+  show('keyCard', true);
+  show('kHome', !key.setup);
+  show('kSetup', key.setup);
+  $('exitBtn').textContent = key.setup ? 'Finish the set-up' : 'Close maintenance';
+  if (key.setup) renderSetup(); else renderHome();
+  renderSettings();
+  show('kForget', key.paired);
+  $('kForget').disabled = !!key.recording || key.pairing;
+}
+
+async function pollKey() {
+  clearTimeout(keyTimer);
+  if (ended) return;
+  let soon = false;
+  try {
+    const first = !key;
+    key = await api('/api/key?t=' + Math.floor(Date.now() / 1000));
+    soon = key.setup;
+    if (key.setup && restartingForKey) { restartingForKey = 0; msg('kStartMsg', ''); }
+    renderKey();
+    if (first && key.setup) $('keyCard').scrollIntoView();
+  } catch (e) { soon = true; }
+  if (restartingForKey && Date.now() - restartingForKey > 150000) {
+    restartingForKey = 0;
+    msg('kStartMsg', 'The set-up did not come up. Is the hotspot on? Turn it off and on, and try again.');
+  }
+  keyTimer = setTimeout(pollKey, soon ? 1000 : 4000);
+}
+
+$('kStart').onclick = async () => {
+  $('kStart').disabled = true;
+  try {
+    await api('/api/key/start', {});
+    restartingForKey = Date.now();
+    msg('kStartMsg', 'The cockpit is restarting: up to a minute. Keep the hotspot\'s page open in the phone\'s settings meanwhile.', true);
+  } catch (e) { msg('kStartMsg', e.message); $('kStart').disabled = false; }
+};
+$('kPair').onclick = async () => {
+  try {
+    await api(key.pairing ? '/api/key/pair/cancel' : '/api/key/pair', {});
+    if (!key.pairing) openStep = null;
+  } catch (e) { msg('kPairMsg', e.message); return; }
+  pollKey();
+};
+for (const [id, action] of [['kLock', 'lock'], ['kUnlock', 'unlock']]) {
+  $(id).onclick = async () => {
+    doorError = '';
+    $('kLock').disabled = $('kUnlock').disabled = true;
+    try { await api('/api/key/door', { action }); } catch (e) { doorError = e.message; key.command.state = ''; }
+    pollKey();
+  };
+}
+$('kEnable').onclick = async () => {
+  try { await api('/api/key/enable', {}); msg('kHomeMsg', ''); } catch (e) { msg('kHomeMsg', e.message); }
+  pollKey();
+};
+$('kForget').onclick = async () => {
+  if (!confirm('Forget the key? The car no longer locks or unlocks by itself, and the set-up starts over.')) return;
+  try { await api('/api/key/forget', {}); openStep = openPlace = null; msg('kSetMsg', 'Forgotten.', true); }
+  catch (e) { msg('kSetMsg', e.message); }
+  pollKey();
+};
+
 poll();
+pollKey();
 </script>
 </body>
 </html>

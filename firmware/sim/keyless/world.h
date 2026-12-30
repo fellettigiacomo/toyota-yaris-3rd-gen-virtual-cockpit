@@ -5,7 +5,7 @@
 // firmware (fob.h, protocol.h); the radio between the two, with distance, walls,
 // bodies and fading; and a clock that only moves when told to. The cockpit in
 // it is the real engine and the real CAN sequence, wired together the way
-// src/keyless.cpp does it.
+// src/keyless_service.cpp does it.
 #include "../../lib/keyless/engine.h"
 #include "../../lib/keyless/fob.h"
 

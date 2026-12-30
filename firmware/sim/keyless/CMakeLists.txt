@@ -19,6 +19,16 @@ target_link_options(keyless_test PRIVATE -fsanitize=address,undefined)
 target_compile_definitions(keyless_test PRIVATE
     KEYLESS_LOGS="${CMAKE_CURRENT_SOURCE_DIR}/../../../re/data/logs")
 
+# The page over the real answers, in the same world: see page_server.cpp.
+add_executable(page_server page_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../../src/keyless_web.cpp ${KEYLESS_SOURCES})
+target_include_directories(page_server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/shim ${CMAKE_CURRENT_SOURCE_DIR}/../../src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../include ${KEYLESS})
+target_compile_options(page_server PRIVATE -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+target_link_options(page_server PRIVATE -fsanitize=address,undefined)
+target_compile_definitions(page_server PRIVATE
+    KEYLESS_LOGS="${CMAKE_CURRENT_SOURCE_DIR}/../../../re/data/logs"
+    WEB_PAGE="${CMAKE_CURRENT_SOURCE_DIR}/../../web/index.html")
+
 enable_testing()
 foreach(share RANGE 3)
     add_test(NAME keyless_test_${share} COMMAND keyless_test --share=${share}/4)
