@@ -183,6 +183,7 @@
   .top .t { flex: 1; min-width: 0; font-weight: 600; }
   .top .s { font-size: 14px; color: var(--muted); font-weight: 400; display: block; }
   .step.locked > .top { cursor: default; opacity: .55; }
+  .step:not(.locked) > .top::after, #kPlaces .top::after { content: '›'; color: var(--muted); font-size: 20px; } /* it opens */
   .step > .body { padding: 0 0 16px; }
   .body ol { margin: 0 0 12px; padding-left: 22px; }
   .body li { margin-bottom: 8px; }
@@ -280,7 +281,7 @@
         <li>still nothing: scan the code on the cockpit's screen;</li>
         <li>its screen is dark, or shows the normal cockpit: the set-up has closed, as it does after ten minutes without
           this page. What you have done is kept. Switch the car on, or press BOOT on the cockpit; hold ↓ on the steering
-          wheel, scan the code, and tap <b>Open the set-up again</b>.</li>
+          wheel, scan the code, and tap <b>Open the set-up again</b> (or <b>Start the set-up</b>).</li>
       </ol></div>
     <div id="kSetup" class="hidden">
       <div class="status muted" id="kLink" style="margin:0 0 6px"><span class="dot"></span><span></span></div>
@@ -471,6 +472,8 @@ let prof = null;      // last /api/profiles
 let editing = null;   // profile being edited: its index, -1 for a new one
 let pick = { screen: 0, scene: '' };
 
+const NO_ANSWER = 'No answer from the cockpit.';
+
 async function api(path, body) {
   const opt = { cache: 'no-store', headers: { 'X-Cockpit': '1' } };
   if (body !== undefined) {
@@ -481,7 +484,7 @@ async function api(path, body) {
   const t = setTimeout(() => ctl.abort(), path === '/api/scan' ? 15000 : 6000);
   opt.signal = ctl.signal;
   try {
-    const r = await fetch(path, opt).catch(() => { throw new Error('No answer from the cockpit.'); });
+    const r = await fetch(path, opt).catch(() => { throw new Error(NO_ANSWER); });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
     return j;
@@ -559,7 +562,9 @@ async function poll() {
   if (ended) return;
   try {
     const first = !st;
-    render(await api('/api/status'));
+    const s = await api('/api/status');
+    if (ended) return; // closed meanwhile: this would hide what the last page says
+    render(s);
     lost = 0;
     if (!prof && !st.keySetup) loadProfiles();
     // Nothing saved yet: the list is what the page is for. Otherwise a scan
@@ -874,7 +879,8 @@ const PLACES = [
   { id: 'boot', name: 'Inside: in the boot', text: `
     <ol><li>Open the boot (the luggage space, where the shopping goes) and put the key where it could be forgotten one day: in the
       jacket or bag you carry it in, with something on top. Your original keys stay on you. Shut the boot.</li>
-    <li>Tap Start and wait 20 seconds. Then take the key out again.</li></ol>` },
+    <li>Tap Start and wait 20 seconds. Then take the key out again. If the key never connects from in there, cover it less; if
+      that does not help, download the diagnostics (below) and send them.</li></ol>` },
   { id: 'away', name: 'Walking away and back', text: `
     <ol><li>Put the key back in its pocket, and this phone in another. Doors closed.</li>
     <li>From the driver's door tap Start, and walk straight away from the car: 15 m, some 20 steps.</li>
@@ -890,12 +896,12 @@ const PLACE_FAULTS = {
   near: () => 'The signal hardly dropped. Walk further, straight away from the car, and do it again.',
 };
 const PAIR_FAULTS = {
-  not_found: 'No key heard. Press its reset once, look for the green light, hold it near the cockpit and tap Pair again.',
+  not_found: 'No key heard. Press its reset once, look for the green light, hold it right next to the cockpit and tap Pair again.',
   closed: 'The key was heard, but it only takes a pairing in the first minute after a reset. Press reset once, then tap Pair again.',
   too_far: 'The key was heard, but from too far away. Hold it right next to the cockpit, press its reset once and tap Pair again.',
   lost: 'The connection broke off. Press the key\'s reset once and tap Pair again.',
   encryption: 'The connection could not be encrypted. Press the key\'s reset once and tap Pair again.',
-  storage: 'The key could not store the secret. Press its reset once more and count the red flashes, if there are any (above).',
+  storage: 'The key could not store the secret. Press its reset once and look at its light: red flashes, see the list above; green, tap Pair again.',
 };
 const KEY_FAULTS = [ // bit n: n + 1 red flashes
   'the motion sensor does not answer: the key cannot tell when it moves, and goes silent',
@@ -971,7 +977,7 @@ for (const n of [1, 2, 3, 4]) {
 
 const recorded = () => PLACES.filter((p) => key.places[p.id].done).length;
 const done = (n) => n === 1 ? key.paired : n === 2 ? !!key.verdict && key.verdict.unlock
-  : n === 3 ? key.worked.unlock && key.worked.lock && key.worked.inside : key.switches.unlock || key.switches.lock;
+  : n === 3 ? key.worked.unlock && key.worked.lock && (key.worked.inside || !key.verdict || !key.verdict.lock) : key.switches.unlock || key.switches.lock;
 const mayOpen = (n) => n === 1 || (n < 4 ? done(n - 1) : key.switches.mayUnlock || key.switches.mayLock);
 
 function head(id, state, text) {
@@ -1000,7 +1006,8 @@ function renderSwitches(box) {
     } else if (key.verdict && !(lock ? key.verdict.lock : key.verdict.unlock)) {
       why = 'Not possible: near and far look too much alike in step 2.';
     } else {
-      why = box === 'kAuto' ? 'Not finished yet: tap “Open the set-up again” below and go on from where you were.'
+      why = box === 'kAuto' && lock && key.worked.inside && !key.worked.boot ? 'Not possible: the car has not reported its boot open. The rest is done.'
+        : box === 'kAuto' ? 'Not finished yet: tap “Open the set-up again” below and go on from where you were.'
         : lock && key.worked.unlock && key.worked.lock && !key.worked.inside ? 'Not possible yet: the inside handle has not been tried in step 3.'
           : lock && key.worked.inside && !key.worked.boot ? 'Not possible yet: the car has not reported its boot open. Open the boot now, wait two seconds and shut it.'
           : 'Finish the steps before this one first.';
@@ -1070,7 +1077,7 @@ function renderSetup() {
     link = ['cyan', 'Pairing…'];
   } else if (key.wrongKey) {
     link = ['red', 'The key answers wrongly'];
-    hint = 'It has been paired with something else since. Go back to step 1 and pair it again.';
+    hint = 'It has been paired with something else since. Tap “Pair the key” below and pair it again.';
   } else if (key.connected) {
     link = ['green', 'Key connected' + signal];
   } else if (key.paired) {
@@ -1105,6 +1112,7 @@ function renderSetup() {
   $('kPair').className = key.pairing || key.paired ? 'secondary' : '';
   $('kPair').disabled = key.radioFailed || !!key.recording;
   show('kAgain', key.paired && !key.pairing);
+  if (key.pairing) pairError = '';
   if (key.pairing) msg('kPairMsg', 'Looking for the key: up to 45 seconds. If you have not pressed its reset yet, press it now.', true);
   else if (pairError) msg('kPairMsg', pairError);
   else if (key.pairingFault) msg('kPairMsg', PAIR_FAULTS[key.pairingFault]);
@@ -1121,37 +1129,44 @@ function renderSetup() {
   show('kVerdict', !!v);
   if (v) {
     $('kVerdict').className = 'box ' + (v.lock && v.unlock && !noBoot ? 'green' : 'amber');
-    const gap = v.base - v.away;
     setHtml($('kVerdict'), noBoot
       ? `<b>The margin is enough, but the car has not reported its boot open.</b> Open the boot now, wait two seconds, and shut it: this
          box should turn green. The car must not lock while you are loading it, with the key under the shopping. If the box stays like this,
          automatic locking stays off and the rest works: go on with step 3, and send the diagnostics (below).`
       : v.lock && v.unlock
-      ? `<b>The margin is enough.</b> At the car, or left inside it, the key is never weaker than ${v.base} dBm; 15 m away it is
+      ? `<b>The margin is enough.</b> At the car, or left inside it, the key is hardly ever weaker than ${v.base} dBm; 15 m away it is
          down to ${v.away}. It unlocks from ${v.near} and locks below ${v.far}.`
       : v.unlock
-        ? `<b>Enough to unlock, not to lock.</b> The key left in the car can be as weak (${v.base} dBm) as in your pocket 15 m away
-           (${v.away} dBm): only ${gap} dB between them. Automatic locking stays off, so that it never locks your keys in. You can go
-           on with step 3 without it, or measure again: the key in another pocket, or walking further away.`
-        : `<b>Not enough.</b> Around the car the key reads ${v.near} dBm and 15 m away ${v.away}: too much alike. Measure “Around the car” and
-           “Walking away and back” again, in the open, with the key in another pocket. The next steps need this one.`);
+        ? `<b>Enough to unlock, not to lock.</b> Left in the car the key goes down to ${v.base} dBm, and in your pocket 15 m away it is at
+           ${v.away} dBm: too close to tell one from the other. Automatic locking stays off, so that it never locks your keys in. You
+           can go on with step 3 without it. Or measure again, with the key in another pocket, or walking further away: tap the line
+           “Around the car” or “Walking away and back” above, then <b>Do it again</b>.`
+        : `<b>Not enough.</b> Around the car the key reads ${v.near} dBm and 15 m away ${v.away}: too much alike. Measure those two
+           again, in the open, with the key in another pocket: tap the line “Around the car” above, then <b>Do it again</b>; then the
+           same with “Walking away and back”. The next steps need this one.`);
   }
 
   // 3
   const w = key.worked, c = key.command;
-  head('s3', state(3), done(3) ? 'Locks, unlocks, and opens from the inside'
+  head('s3', state(3), done(3) ? (w.inside ? 'Locks, unlocks, and opens from the inside' : 'Locks and unlocks')
     : mayOpen(3) && w.lock && w.unlock ? 'The inside handle has not been tried' : '');
   const mark = (id, ok, n) => { $(id).className = 'num' + (ok ? ' done' : ''); $(id).textContent = ok ? '✓' : n; };
   mark('kT1', w.lock, 1); mark('kT2', w.unlock, 2); mark('kT3', w.inside, 3);
+  $('kT3').closest('.sub').classList.toggle('hidden', !!v && !v.lock && !w.inside); // nothing to be gained from it
   const running = c.state === 'asking' || c.state === 'sending';
   $('kLock').disabled = $('kUnlock').disabled = running || !key.connected;
   $('kLock').className = w.lock && !w.unlock ? 'secondary' : '';
   $('kUnlock').className = w.unlock || !w.lock ? 'secondary' : '';
   const verb = c.action === 'lock' ? 'locked' : 'unlocked';
+  // Why it was refused is no news either, once that has changed.
+  const when = [key.car.doors, key.car.off, running].join();
+  if (doorError && doorWhen && doorWhen !== when) doorError = '';
+  doorWhen = doorError ? when : '';
+  if (running) doorVoid = false;
   if (running) msg('kDoorMsg', c.state === 'asking' ? 'Asking the key…' : 'Telling the car…', true);
   else if (doorError) msg('kDoorMsg', doorError);
   else if (!key.connected) msg('kDoorMsg', 'The key is not connected: lying still it goes silent. Shake it, or press its reset once.');
-  else if (c.state !== 'over') msg('kDoorMsg', '');
+  else if (c.state !== 'over' || doorVoid) msg('kDoorMsg', ''); // void: that was the command before the one refused
   else if (!c.done && c.result !== 'already so') msg('kDoorMsg', 'Not done: ' + c.result + '. Try again. If it fails again, download the diagnostics and send them.');
   // What was so then and is not any more is no news now.
   else if (key.car.locks !== verb) msg('kDoorMsg', '');
@@ -1160,7 +1175,7 @@ function renderSetup() {
     : 'The car was unlocked already: tap Lock first, then Unlock again.');
   $('kCar').textContent = ({ locked: 'Locked', unlocked: 'Unlocked', mixed: 'Some doors locked', unknown: 'Nothing yet: it is asleep' })[key.car.locks]
     + (key.car.doors === 'open' ? ' · a door is open' : key.car.doors === 'closed' ? ' · doors closed' : '');
-  show('kInside', key.waitingInside);
+  show('kInside', key.waitingInside && w.unlock && !w.inside && !!v && v.lock); // its turn, and of use
   show('kMissed', key.insideMissed && !w.inside);
 
   // 4
@@ -1174,7 +1189,7 @@ function renderSetup() {
       + 'The page keeps these lines after you have tapped it.');
   }
 }
-let doorError = '', pairError = '';
+let doorError = '', doorWhen = '', doorVoid = false, pairError = '';
 
 // What to try, and what to expect, for the switches as they are.
 function tryText(on, first) {
@@ -1192,7 +1207,7 @@ function tryText(on, first) {
     : '<b>The car does NOT lock by itself: always lock it with your original key.</b>')
     + '<ol style="margin:8px 0;padding-left:20px">' + list.map((s) => '<li>' + s + '</li>').join('') + '</ol>'
     + '<b>From now on</b><ul style="margin:8px 0;padding-left:20px">' + [
-      on.lock && '<b>Hear it lock, every time</b>: without that, lock it with your original key. It does not lock, for one, if '
+      on.lock && '<b>Hear it lock, every time</b>: without that, lock it with your original key. For example, it does not lock if '
         + 'somebody shuts the last door when you are already some steps away.',
       'Do not leave this key in the car with somebody: moved about in there, it can make the car lock or unlock.',
       'Keep the original keys on you. If a button of theirs does nothing at the first press, press it again.',
@@ -1203,7 +1218,7 @@ function closedText(on) {
   const open = 'open maintenance: switch the car on, or press BOOT on the cockpit, then hold ↓ on the steering wheel and scan the code.';
   if (!on.unlock && !on.lock) {
     return '<p><b>Nothing is automatic</b>: the car does not lock or unlock by itself. Use your original key as always.</p>'
-      + '<p class="muted">What you have done is kept. To go on, another day if you like, ' + open + ' Then tap “Open the set-up again”.</p>';
+      + '<p class="muted">What you have done is kept. To go on, another day if you like, ' + open + ' Then tap “' + (key.paired ? 'Open the set-up again' : 'Start the set-up') + '”.</p>';
   }
   return '<section class="card"><h2>Now try it</h2><div>' + tryText(on, 'Get out with both keys on you, and wait until the cockpit\'s screen is dark.') + '</div></section>'
     + '<section class="card"><h2>It did not?</h2><p>Use the original key. Then ' + open + ' In the card “Key”, under “Settings and diagnostics”, download the diagnostics and send them.</p>'
@@ -1264,10 +1279,11 @@ async function pollKey() {
       const p = PLACES.find((q) => q.id === before.recording.place);
       const fault = key.places[p.id].fault;
       openPlace = fault ? p.id : null; // what went wrong is told there
-      measured = fault ? '' : p.name;
+      measured = !fault && key.places[p.id].done ? p.name : '';
     }
-    if (key.recording) measured = '';
+    if (key.recording || !recorded()) measured = '';
     stale(false);
+    if ($('exitMsg').textContent === NO_ANSWER) msg('exitMsg', '');
     if (key.setup && restartingForKey) { restartingForKey = 0; msg('kStartMsg', ''); }
     renderKey();
     if (first && key.setup) $('keyCard').scrollIntoView();
@@ -1313,7 +1329,7 @@ for (const [id, action] of [['kLock', 'lock'], ['kUnlock', 'unlock']]) {
   $(id).onclick = async () => {
     doorError = '';
     $('kLock').disabled = $('kUnlock').disabled = true;
-    try { await api('/api/key/door', { action }); } catch (e) { doorError = e.message; }
+    try { await api('/api/key/door', { action }); } catch (e) { doorError = e.message; doorVoid = true; }
     pollKey();
   };
 }

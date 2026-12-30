@@ -23,7 +23,7 @@ const char *name(Refusal refusal) {
     case Refusal::CarOn: return "The ignition is on: switch the car off first.";
     case Refusal::DoorOpen: return "A door is open: close it first.";
     case Refusal::EarlierSteps: return "Finish the steps before this one first.";
-    case Refusal::BadValue: return "That value is not allowed.";
+    case Refusal::BadValue: return "That value is not allowed: outside the limits, or too close to what step 2 measured.";
     case Refusal::RadioOff: return "Bluetooth is not running.";
     }
     return "";

@@ -173,6 +173,7 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await until('locking is refused, and nothing says that it was done', says('#kDoorMsg', /A door is open/));
     await world('close');
     await until('closed again', says('#kCar', /doors closed/));
+    await until('and the reason is gone with it', async () => !/A door is open/.test(await text('#kDoorMsg')));
     check(!/✓/.test(await text('#kT3')), 'the handle is still to be tried');
     await door('kLock', /reports that it is locked/);
     await until('the handle is asked for again', () => page.locator('#kInside').isVisible());
