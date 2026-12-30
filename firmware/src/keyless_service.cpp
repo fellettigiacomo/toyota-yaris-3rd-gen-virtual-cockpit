@@ -112,7 +112,7 @@ void saveGuardIf(bool changed) {
 
 void task(void *) {
     const bool parked = g_role == Role::Parked;
-    if (parked) esp_task_wdt_add(nullptr);
+    esp_task_wdt_add(nullptr);
     bool up = false;
     while (!g_stop) {
         g_radio.wait(KEYLESS_TICK_MS);
@@ -141,12 +141,14 @@ void task(void *) {
             log(LogType::Strike, g_kept.guard.strikes);
             g_failed = true;
         }
-        if (up && !g_failed && now - g_startMs >= Guard::kSettledMs) saveGuardIf(g_kept.guard.settled());
         // Erasing flash holds everything up for a moment: not while a press is out.
-        if (!door.busy) KeylessStore::flushLog();
-        if (parked) esp_task_wdt_reset();
+        if (!door.busy) {
+            if (up && !g_failed && now - g_startMs >= Guard::kSettledMs) saveGuardIf(g_kept.guard.settled());
+            KeylessStore::flushLog();
+        }
+        esp_task_wdt_reset();
     }
-    if (parked) esp_task_wdt_delete(nullptr);
+    esp_task_wdt_delete(nullptr);
     g_task = nullptr;
     vTaskDelete(nullptr);
 }
@@ -154,6 +156,10 @@ void task(void *) {
 void start(Engine::Mode mode) {
     g_heapBefore = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     g_startMs = millis();
+    // Longer than the 5 s it has: a flash sector may take a while, and
+    // parking.cpp waits up to 3 s for a button to be let go of.
+    const esp_task_wdt_config_t wdt = {KEYLESS_WATCHDOG_MS, 1 << 0, true};
+    esp_task_wdt_reconfigure(&wdt);
     saveGuardIf(g_kept.guard.starting());
     {
         Engine &engine = lock();
@@ -209,12 +215,17 @@ void parking(bool carHeard) {
 void carIsOn() { g_stay.end(); }
 
 void startSearch() {
-    // Longer than the 5 s it has: a flash sector may take a while, and
-    // parking.cpp waits up to 3 s for a button to be let go of.
-    const esp_task_wdt_config_t wdt = {KEYLESS_WATCHDOG_MS, 1 << 0, true};
-    esp_task_wdt_reconfigure(&wdt);
-    esp_task_wdt_add(nullptr);
+    const uint64_t now = esp_rtc_get_time_us();
+    if (!g_stay.valid(now)) g_stay.begin(now); // or it would never end
     start(Engine::Mode::Parked);
+    esp_task_wdt_add(nullptr);
+}
+
+void canStuck() {
+    saveGuardIf(g_kept.guard.failed());
+    log(LogType::Strike, g_kept.guard.strikes);
+    KeylessStore::flushLog();
+    esp_restart();
 }
 
 void alive() {
@@ -239,7 +250,7 @@ void stop(StopReason reason) {
             g_radio.disconnect();
             vTaskDelay(pdMS_TO_TICKS(100));
         }
-        saveGuardIf(g_kept.guard.stopped());
+        saveGuardIf(g_task ? g_kept.guard.failed() : g_kept.guard.stopped()); // it hangs, or it is over
     }
     if (reason == StopReason::ParkLimit || reason == StopReason::Failed) {
         if (g_stay.valid(esp_rtc_get_time_us())) g_stay.searchOver = 1;

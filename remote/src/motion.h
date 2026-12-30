@@ -13,7 +13,10 @@ uint8_t begin();
 // Whether the key has moved since the last call.
 bool moved();
 
-// The sensor has stopped answering since begin().
-bool lost();
+// Still answering, and still set up as begin() left it.
+bool healthy();
+
+// Takes the sensor's power away and begins anew; as begin().
+uint8_t restart();
 
 } // namespace Motion

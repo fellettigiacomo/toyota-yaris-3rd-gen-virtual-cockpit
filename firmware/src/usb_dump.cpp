@@ -153,7 +153,12 @@ void usbDumpTask(void *) {
 namespace UsbDump {
 
 void begin() {
-    g_queue = xQueueCreate(USB_DUMP_QUEUE_LEN, sizeof(Frame));
+    // In PSRAM: internal RAM is short when an update is downloaded. Only tasks
+    // use the queue, never an interrupt.
+    static StaticQueue_t queue;
+    auto *frames = static_cast<uint8_t *>(ps_malloc(USB_DUMP_QUEUE_LEN * sizeof(Frame)));
+    if (!frames) return;
+    g_queue = xQueueCreateStatic(USB_DUMP_QUEUE_LEN, sizeof(Frame), frames, &queue);
     xTaskCreatePinnedToCore(usbDumpTask, "usbDump", STACK_SIZE_USB_DUMP, nullptr,
                              TASK_PRIO_USB_DUMP, nullptr, CORE_USB_DUMP);
 }

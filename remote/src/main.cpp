@@ -30,15 +30,19 @@ constexpr uint16_t kAdvertUnits = 400; // x 0.625 ms = 250 ms
 constexpr int8_t kTxPowerDbm = 8;      // as much as there is
 constexpr uint32_t kBatteryEveryMs = 60000;
 constexpr uint16_t kBatteryLowMv = 3500;
+constexpr uint32_t kSensorCheckEveryMs = 300000;
 constexpr uint32_t kMuteForMs = 30000; // should be advertising and cannot: restart
 
 // --- across resets -------------------------------------------------------------
 
-// Set while the motion sensor's bus is in use: a wire coming loose in the wrong
-// moment has Wire waiting for ever, until the watchdog ends it. Found set after
-// that, the sensor is left alone, so that at least the red light gets its turn.
-constexpr uint32_t kInUse = 0x4D4F5645;
+// Set while the motion sensor is being started, to how many times that has been
+// tried: a bus that hangs has Wire waiting for ever, until the watchdog ends it.
+// After two of those in a row the sensor is left alone until the next reset, so
+// that at least the red light gets its turn.
+constexpr uint32_t kSensorStarting = 0x4D4F5600;
+constexpr uint32_t kSensorTries = 2;
 __attribute__((section(".noinit"))) uint32_t g_sensorMark;
+bool g_sensorLeftAlone = false;
 
 // --- state -----------------------------------------------------------------------
 
@@ -312,6 +316,33 @@ void handle(Event &e, uint32_t nowMs) {
     }
 }
 
+// --- the motion sensor ----------------------------------------------------------------
+
+constexpr uint8_t kSensorFaults = Info::kFaultMotionSensor | Info::kFaultMotionInterrupt;
+
+void startSensor(bool afterWatchdog) {
+    const uint32_t tried = g_sensorMark - kSensorStarting;
+    const uint32_t hung = afterWatchdog && tried <= kSensorTries ? tried : 0;
+    if (hung >= kSensorTries) {
+        g_sensorLeftAlone = true;
+        g_faults |= Info::kFaultMotionSensor;
+        return;
+    }
+    g_sensorMark = kSensorStarting + hung + 1;
+    g_faults |= Motion::begin();
+    g_sensorMark = 0;
+}
+
+// Without it the key falls silent for good, and nobody would know why: one that
+// has lost its settings, or does not answer any more, is started again.
+void checkSensor() {
+    if (g_sensorLeftAlone || Motion::healthy()) return;
+    g_sensorMark = kSensorStarting + 1;
+    const uint8_t faults = Motion::restart();
+    g_sensorMark = 0;
+    g_faults = static_cast<uint8_t>((g_faults & ~kSensorFaults) | faults);
+}
+
 // --- time ----------------------------------------------------------------------------
 
 // millis() jumps when the tick count behind it comes round, after 48 days: this
@@ -336,7 +367,10 @@ uint8_t foldResetReason(uint32_t reason) {
 void setup() {
     const uint32_t reason = readResetReason();
     g_resetReason = foldResetReason(reason);
-    const bool crashed = reason & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk);
+    // By itself, that is, or after its file was copied; a press of the button and
+    // power coming on look different.
+    const bool byItself =
+        reason & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk | POWER_RESETREAS_SREQ_Msk);
 
     Board::startWatchdog();
     Board::feedWatchdog();
@@ -344,13 +378,7 @@ void setup() {
 
     if (!cmacSelfTest()) g_faults |= Info::kFaultCrypto;
 
-    if ((reason & POWER_RESETREAS_DOG_Msk) && g_sensorMark == kInUse) {
-        g_faults |= Info::kFaultMotionSensor;
-    } else {
-        g_sensorMark = kInUse;
-        g_faults |= Motion::begin();
-        g_sensorMark = 0;
-    }
+    startSensor(reason & POWER_RESETREAS_DOG_Msk);
 
     switch (SecretStore::load(g_secret)) {
     case SecretStore::Found::Secret: g_paired = true; break;
@@ -365,14 +393,14 @@ void setup() {
     // The first reading comes with Bluetooth on: that is the voltage under load.
     g_startMs = nowMs();
     readBattery(g_startMs);
-    // Nobody pressed anything if it was the watchdog: no pairing then.
-    g_fob.start(g_startMs, !crashed);
+    g_fob.start(g_startMs, !byItself); // nobody asked for a pairing then
     if (g_radioWorks) updateInfo(g_startMs);
     Board::feedWatchdog();
 }
 
 void loop() {
     static uint32_t polledMs = 0;
+    static uint32_t checkedMs = 0;
     static bool ledDone = false;
 
     uint32_t now = nowMs();
@@ -383,15 +411,17 @@ void loop() {
 
     if (now - polledMs >= kPollMs) {
         polledMs = now;
-        g_sensorMark = kInUse;
         if (Motion::moved()) g_fob.moved(now);
-        g_sensorMark = 0;
-        if (Motion::lost()) g_faults |= Info::kFaultMotionSensor;
+    }
+    if (now - checkedMs >= kSensorCheckEveryMs) {
+        checkedMs = now;
+        checkSensor();
     }
     g_fob.tick(now);
 
     if (g_radioWorks) {
         if (g_fob.takeNotice()) g_noticeDue = true;
+        if (g_fob.state() == Fob::State::Talking) g_noticeDue = false; // moving again meanwhile
         if (g_noticeDue && g_nonceKnown) {
             uint8_t notice[kAnswerSize];
             encodeNotice(g_secret, g_nonce, report(), notice);

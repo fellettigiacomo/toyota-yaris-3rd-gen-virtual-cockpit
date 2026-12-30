@@ -25,7 +25,7 @@ public:
         Silent,
     };
 
-    // mayPair: false after a reset nobody made (the watchdog's).
+    // mayPair: false after a reset nobody made (the watchdog's, or its own).
     void start(uint32_t nowMs, bool mayPair, const Timing &timing);
     void start(uint32_t nowMs, bool mayPair) { start(nowMs, mayPair, Timing()); }
 

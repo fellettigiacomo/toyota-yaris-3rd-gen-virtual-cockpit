@@ -11,7 +11,10 @@ MEMORY
   FLASH (rx) : ORIGIN = 0x27000, LENGTH = 0xED000 - 0x27000
   /* Below it: the SoftDevice's. What it asks for with this program's setup is
    * checked by Bluefruit.begin(), which fails if this is not enough. */
-  RAM (rwx) : ORIGIN = 0x20006000, LENGTH = 0x20040000 - 0x20006000
+  RAM (rwx) : ORIGIN = 0x20006020, LENGTH = 0x20040000 - 0x20006020
+  /* For what is to survive a reset: the bootloader, which runs first every time,
+   * clears its own RAM from 0x20008000 on. */
+  NOINIT (rw) : ORIGIN = 0x20006000, LENGTH = 0x20
 }
 
 SECTIONS
@@ -40,7 +43,7 @@ SECTIONS
     . = ALIGN(4);
     KEEP(*(.noinit*))
     . = ALIGN(4);
-  } > RAM
+  } > NOINIT
 } INSERT AFTER .bss;
 
 INCLUDE "nrf52_common.ld"

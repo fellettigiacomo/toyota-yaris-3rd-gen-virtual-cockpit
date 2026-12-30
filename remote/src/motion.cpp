@@ -29,6 +29,8 @@ constexpr uint8_t kWakeUpThs = 0x5B; // in 1/64 of the full scale
 constexpr uint8_t kWakeUpDur = 0x5C;
 constexpr uint8_t kMd1Cfg = 0x5E; // bit 5: moved, on INT1
 
+constexpr uint8_t kCtrl1Normal = 0x10; // 12.5 Hz, +-2 g
+constexpr uint8_t kMd1Normal = 0x20;
 constexpr uint8_t kCtrl3Normal = 0x44;
 constexpr uint8_t kCtrl3ActiveLow = kCtrl3Normal | 0x20;
 
@@ -39,7 +41,9 @@ constexpr uint8_t kThreshold = 2; // x 31 mg
 
 bool g_working = false;
 bool g_lineWorks = false;
-int g_failures = 0;
+bool g_wire = false; // Wire has been started
+int g_failures = 0; // in a row
+constexpr int kMaxFailures = 20;
 
 bool write(uint8_t reg, uint8_t value) {
     Wire.beginTransmission(kAddress);
@@ -57,6 +61,11 @@ bool read(uint8_t reg, uint8_t &value) {
     return true;
 }
 
+bool settingsKept() {
+    uint8_t rate = 0, routed = 0;
+    return read(kCtrl1Xl, rate) && read(kMd1Cfg, routed) && rate == kCtrl1Normal && routed == kMd1Normal;
+}
+
 bool lineHigh() { return nrf_gpio_pin_read(kInt1); }
 
 bool configure() {
@@ -72,8 +81,8 @@ bool configure() {
     if (ctrl3 & 1) return false;
 
     return write(kCtrl3C, kCtrl3Normal) && write(kCtrl2G, 0x00) && write(kCtrl6C, 0x10) &&
-           write(kCtrl1Xl, 0x10) && // 12.5 Hz, +-2 g
-           write(kWakeUpDur, 0x00) && write(kWakeUpThs, kThreshold) && write(kTapCfg, 0x81);
+           write(kCtrl1Xl, kCtrl1Normal) && write(kWakeUpDur, 0x00) && write(kWakeUpThs, kThreshold) &&
+           write(kTapCfg, 0x81);
 }
 
 // With nothing routed to it yet, INT1 rests low when it is active high, and high
@@ -93,6 +102,8 @@ bool lineTest() {
 
 uint8_t begin() {
     using Keyless::Info;
+    g_working = g_lineWorks = false;
+    g_failures = 0;
     // High drive, as Seeed wants it: this pin is all the power the sensor has.
     nrf_gpio_pin_write(kPower, 1);
     nrf_gpio_cfg(kPower, NRF_GPIO_PIN_DIR_OUTPUT, NRF_GPIO_PIN_INPUT_DISCONNECT, NRF_GPIO_PIN_NOPULL,
@@ -106,13 +117,14 @@ uint8_t begin() {
     if (!nrf_gpio_pin_read(kSda) || !nrf_gpio_pin_read(kScl)) return Info::kFaultMotionSensor;
 
     Wire.begin();
+    g_wire = true;
     Wire.setClock(400000);
     if (!configure()) return Info::kFaultMotionSensor;
     g_working = true;
 
     g_lineWorks = lineTest();
     // The first samples after it is switched on count as motion: read them away.
-    bool ok = write(kMd1Cfg, 0x20);
+    bool ok = write(kMd1Cfg, kMd1Normal);
     delay(250);
     uint8_t ignored;
     ok = read(kWakeUpSrc, ignored) && ok;
@@ -125,13 +137,21 @@ bool moved() {
     if (!g_working || (g_lineWorks && !lineHigh())) return false;
     uint8_t source = 0;
     if (!read(kWakeUpSrc, source)) {
-        if (++g_failures >= 20) g_working = false;
+        if (++g_failures >= kMaxFailures) g_working = false;
         return false;
     }
     g_failures = 0;
     return source & 0x08;
 }
 
-bool lost() { return g_failures >= 20; }
+bool healthy() { return g_working && settingsKept(); }
+
+uint8_t restart() {
+    if (g_wire) Wire.end();
+    g_wire = false;
+    nrf_gpio_pin_write(kPower, 0);
+    delay(20);
+    return begin();
+}
 
 } // namespace Motion

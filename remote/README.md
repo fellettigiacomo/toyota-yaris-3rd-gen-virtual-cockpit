@@ -14,7 +14,8 @@ to do about it is the cockpit's business
 2. Connect the board to a computer over USB-C and press its reset button twice, quickly.
    A drive called `XIAO-SENSE` appears.
 3. Copy the file onto it. The drive goes away by itself, which some computers complain
-   about, and the light goes green for three seconds.
+   about, and the light goes green for three seconds. To pair it, press the reset button
+   once more: a start after a copy takes no pairing.
 
 The same again for an update: the pairing stays. The rest, pairing included, is on the
 cockpit's [maintenance page](../README.md#maintenance-and-updates), card *Key*.
@@ -43,15 +44,16 @@ after a reset, then goes silent.
   second at +8 dBm, until 60 s after the last movement. Before it goes silent it
   tells the cockpit, if connected, that it is lying still.
 - After a reset it goes on for 30 minutes, moving or not: for the guided set-up.
-- **It pairs only in the first 60 s after its reset button was pressed**, once, and
-  only over an encrypted connection (LE Secure Connections). A new pairing replaces
+- **It pairs only in the first 60 s after its reset button was pressed** (or power came
+  on), once, and only over an encrypted connection (LE Secure Connections). A new pairing replaces
   the old one.
 - It answers a challenge of 16 random bytes with an AES-CMAC of it, made with the
   secret only it and the cockpit have, and its movements and battery in the same
   answer. Nothing it has said once is of any use later.
 - Its Bluetooth name is `Tag`, which says nothing. Its address and service do not
   change, so whoever has a receiver can recognise it while it is being carried.
-- A watchdog restarts it if it hangs.
+- A watchdog restarts it if it hangs. Every five minutes it checks its motion sensor,
+  and starts it again if it has stopped answering or lost its settings.
 
 ## Battery
 
@@ -63,8 +65,9 @@ Estimates from the data sheets, for 250 mAh; not measured yet.
 | Advertising, being carried | about 0.15 mA | |
 | Connected | about 0.3 mA | |
 
-Carried two hours a day, a charge should last about two years on paper; expect months.
-Charge it over USB-C. The page shows how much is left.
+Carried two hours a day, a charge should last 9 to 12 months on paper; expect less.
+Charge it over USB-C, and press its reset button once after pulling the plug: whether
+the chip goes back to its lowest consumption by itself after USB has not been measured. The page shows how much is left.
 
 ## Building it
 

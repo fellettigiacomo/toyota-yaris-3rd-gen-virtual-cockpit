@@ -10,9 +10,10 @@
 // tests run; here it gets its radio (keyless_radio.h), its end of the CAN bus
 // (keyless_can.h), its storage (keyless_store.h) and a task.
 //
-// Bluetooth takes 36 KB of internal RAM from the first moment of a start,
-// whether it is used or not, and gives it back only at a restart. So each start
-// of the board is of one of three kinds, decided before setup() (role()):
+// Running, Bluetooth takes tens of KB of the internal RAM that the display, the
+// Wi-Fi and the update's TLS live on, and only a restart is sure to give them all
+// back. So each start of the board is of one of three kinds, decided before
+// setup() (role()):
 //
 //   None     no Bluetooth at all: the cockpit as it is, and parking mode with
 //            nothing to search for. Every start, until the guided procedure is
@@ -47,6 +48,9 @@ bool searchFailed(); // ... and it is because of Bluetooth
 void stop(Keyless::StopReason reason);
 // From the loop that reads the bus, or the watchdog bites.
 void alive();
+// The CAN driver does not go back to listening only: writes it down against the
+// search, so that it cannot go on for ever, and restarts the board.
+[[noreturn]] void canStuck();
 
 // --- the guided procedure ---
 // nullptr if it can be started, else why not, for the page.

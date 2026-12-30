@@ -1192,15 +1192,15 @@ bool keySession() {
         const uint32_t now = millis();
         if (WiFi.status() == WL_CONNECTED) {
             tryMs = now;
-        } else if (now - tryMs >= MAINT_KEY_REJOIN_MS) {
-            // The phone, out for a walk with the key, has lost it. What is
-            // being recorded goes on without.
+        } else if (now - tryMs >= MAINT_KEY_REJOIN_MS && !KeylessService::recording()) {
+            // The phone, out for a walk with the key, has lost it. Not while the
+            // key is being measured: looking for the network takes the antenna away.
             tryMs = now;
             WiFi.disconnect();
             WiFi.begin(g_ssid, g_pass[0] ? g_pass : nullptr);
         }
         if (KeylessService::recording()) touch();
-        if (now - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS && millis() - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS) {
+        if (millis() - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS) {
             Serial.println("[maint] idle: closing");
             g_stopReq = true;
         }

@@ -47,7 +47,7 @@ constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr int TASK_PRIO_USB_DUMP = 5;
 constexpr int CORE_USB_DUMP = 1;
 constexpr uint32_t STACK_SIZE_USB_DUMP = 4096;
-constexpr int USB_DUMP_QUEUE_LEN = 1024;               // x 32 B = 32 KB of RAM
+constexpr int USB_DUMP_QUEUE_LEN = 1024;               // x 32 B = 32 KB of PSRAM
 constexpr uint32_t USB_DUMP_STALL_TIMEOUT_MS = 2000;   // nobody reading for this long -> stop
 
 // Steering-wheel buttons (steering_buttons.cpp). Sampled from their own task

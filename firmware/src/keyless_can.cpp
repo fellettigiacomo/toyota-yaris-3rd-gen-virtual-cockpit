@@ -1,5 +1,6 @@
 #include "keyless_can.h"
 #include "can_bus.h"
+#include "keyless_service.h"
 
 #include <Arduino.h>
 #include <atomic>
@@ -148,7 +149,7 @@ void tick(uint32_t alerts) {
     if (g_command.stuck()) {
         // Listen-only is not to be had back from the driver: a restart gives it.
         Serial.println("[keyless] the CAN driver is stuck: restarting");
-        esp_restart();
+        KeylessService::canStuck();
     }
 }
 

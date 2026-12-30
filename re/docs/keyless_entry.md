@@ -155,9 +155,11 @@ than 10 dB apart, locking stays off.
   `firmware/src/parking.cpp`, once a second or so (270 ms every 1.3 s; all the time in
   the first three minutes). The board does not deep sleep meanwhile. After 48 hours
   parked it stops searching until the next drive, and sleeps as before.
-- Bluetooth holds 36 KB of internal RAM from the first moment of a start, used or not.
-  So a start of the board is either with it (parked and searching, or the guided
-  procedure) or without (the cockpit), and the board restarts between the two.
+- Running, Bluetooth takes tens of KB of the internal RAM that the cockpit's display,
+  Wi-Fi and updates need. So a start of the board is either with it (parked and
+  searching, or the guided procedure) or without (the cockpit), and the board restarts
+  between the two. Linked in, it costs every start 25 KB, most of it code: the USB dump's
+  32 KB queue went to PSRAM for that.
 - **Listen-only except while sending.** The driver is installed anew to transmit, and
   again to go back. The release of a press is noted down in RTC memory before the press
   goes out: a board that crashes in between sends it as the first thing at the next
