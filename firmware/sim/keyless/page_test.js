@@ -2,11 +2,13 @@
 // phone does, against page_server.cpp, and keeps a picture of every step. Needs
 // Node and Playwright:
 //   node page_test.js <path to page_server> [folder for the pictures]
+//   node page_test.js <path to page_server> <folder> short    where near and far look alike
 const { chromium, devices } = require('playwright');
 const { spawn } = require('child_process');
 const fs = require('fs');
 
-const [, , server, out = 'page_shots'] = process.argv;
+const [, , server, out = 'page_shots', variant] = process.argv;
+const SHORT = variant === 'short'; // walks away less far: enough to unlock, not to lock
 const PORT = 8000 + process.pid % 1000;
 const URL_ = `http://localhost:${PORT}`;
 const SPEED = 6;
@@ -93,12 +95,12 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await record('glovebox', () => world('glovebox'));
     await record('boot', () => world('boot'));
     await record('away', async () => { await world('pocket'); await world('around'); await wait(500); }, async () => {
-      await world('walk', 15);
-      await wait(2600);
+      await world('walk', SHORT ? 11 : 25);
+      await wait(SHORT ? 2600 : 3800);
       await world('walk', 1.5);
-      await wait(2200);
+      await wait(SHORT ? 1800 : 3300);
     });
-    await until('the verdict', says('#kVerdict', /The margin is enough/));
+    await until('the verdict', says('#kVerdict', SHORT ? /Enough to unlock, not to lock/ : /The margin is enough/));
     await shot('2_verdict');
     await page.locator('#s2 button:has-text("Next step")').click();
 
@@ -115,6 +117,17 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await world('heal');
     await door('kLock', /reports that it is locked/);
     await door('kUnlock', /reports that it is unlocked/);
+    if (SHORT) {
+      await page.locator('#s3 button:has-text("Next step")').click();
+      const may = (a) => page.locator(`#kSwitches .sw[data-action=${a}]`).isEnabled();
+      await until('unlocking can be switched on', () => may('unlock'));
+      check(!(await may('lock')), 'locking cannot');
+      check(/too much alike/.test(await text('#kSwitches')), 'and the page says why');
+      await shot('4_unlock_only');
+      return;
+    }
+    await until('going on without the handle is not the obvious thing', async () =>
+      /without automatic locking/.test(await text('#s3 .body > button:last-child')));
     await door('kLock', /reports that it is locked/);
     await until('the handle is asked for', () => page.locator('#kInside').isVisible());
     await shot('3_handle');
@@ -165,9 +178,10 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
   } catch (e) {
     console.log(e.message);
     failures++;
+  } finally {
+    await browser.close();
+    car.kill();
+    console.log(failures ? failures + ' FAILED' : 'all as expected');
+    process.exit(failures ? 1 : 0);
   }
-  await browser.close();
-  car.kill();
-  console.log(failures ? failures + ' FAILED' : 'all as expected');
-  process.exit(failures ? 1 : 0);
 })();
