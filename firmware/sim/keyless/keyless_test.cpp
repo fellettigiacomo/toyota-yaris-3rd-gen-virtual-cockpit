@@ -4,6 +4,7 @@
 //   keyless_test [scenario name] [--seed=n] [-v] [--share=k/n]
 //
 // A share runs every n-th seed only: several at the same time do the lot.
+#include "../../lib/keyless/boot.h"
 #include "world.h"
 
 #include <algorithm>
@@ -236,6 +237,62 @@ void testSettingsAndLog() {
             if (intact(r)) CHECK(false);
         }
     }
+}
+
+// Bluetooth cut off after two failures, and the search after two days.
+void testBoot() {
+    Settings on;
+    on.autoUnlock = 1;
+    const uint64_t hour = 3600000000ull;
+    Guard g;
+    Stay stay;
+    const auto search = [&](uint64_t now) { return maySearch(on, true, g, stay, now); };
+
+    // A power-up, a restart and a wake-up are nobody's fault with it off.
+    for (Start s : {Start::PowerOn, Start::Ordered, Start::Wake, Start::Crash}) CHECK(!g.onStart(s) && !g.strikes);
+
+    // Gone while starting, however it looks: twice, and it is off.
+    g.starting();
+    CHECK(g.onStart(Start::PowerOn) && g.strikes == 1 && search(0) == Search::Allowed);
+    g.starting();
+    CHECK(g.onStart(Start::Crash) && g.strikes == 2 && g.cutOff() && search(0) == Search::CutOff);
+    CHECK(!g.onStart(Start::Crash) && g.strikes == 2);
+    CHECK(g.forgive() && !g.forgive() && search(0) == Search::Allowed);
+
+    // The plug pulled once it had settled is not a strike, a crash is.
+    g.starting();
+    CHECK(g.settled() && !g.settled() && g.onStart(Start::PowerOn) && !g.strikes);
+    g.starting(), g.settled();
+    CHECK(g.onStart(Start::Crash) && g.strikes == 1);
+    // Forgiven after enough stays that went well, not by ones that were too short to tell.
+    for (int i = 0; i < 100; i++) g.starting(), g.stopped();
+    CHECK(g.strikes == 1);
+    for (int i = 1; i < Guard::kForgiveAfter; i++) g.starting(), g.settled(), g.stopped();
+    CHECK(g.strikes == 1);
+    g.starting(), g.settled(), g.stopped();
+    CHECK(!g.strikes);
+    // Does not start at all, twice.
+    g.starting(), g.failed();
+    CHECK(!g.cutOff());
+    g.starting(), g.failed();
+    CHECK(g.cutOff() && g.mark == Guard::Mark::Off);
+    g.forgive();
+
+    // The stay: whatever memory holds at power-up is none.
+    stay.magic = stay.searchOver = 0xA5A5A5A5, stay.sinceUs = 0xA5A5A5A5A5A5A5A5ull;
+    CHECK(!stay.valid(~0ull) && search(5 * hour) == Search::Allowed);
+    stay.begin(3 * hour);
+    CHECK(stay.valid(3 * hour) && !stay.valid(2 * hour));
+    CHECK(search(3 * hour + 48 * hour - 1) == Search::Allowed && search(3 * hour + 48 * hour) == Search::Over);
+    on.parkHours = 72;
+    CHECK(search(3 * hour + 48 * hour) == Search::Allowed);
+    stay.searchOver = 1;
+    CHECK(search(4 * hour) == Search::Over);
+    stay.end();
+    CHECK(!stay.valid(4 * hour) && search(4 * hour) == Search::Allowed);
+
+    CHECK(maySearch(on, false, g, stay, 0) == Search::NotSetUp);
+    CHECK(maySearch(Settings(), true, g, stay, 0) == Search::NotSetUp);
 }
 
 void testSurvey() {
@@ -1116,6 +1173,7 @@ int main(int argc, char **argv) {
         testFob();
         testSettingsAndLog();
         testSurvey();
+        testBoot();
         printf("pieces: %d checks\n", g_checks);
     }
     for (const Scenario &s : kScenarios) {

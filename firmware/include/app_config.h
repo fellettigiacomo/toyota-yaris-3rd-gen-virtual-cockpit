@@ -92,6 +92,15 @@ constexpr uint32_t PARKING_FADE_MS = 800;           // the screen fading out
 constexpr uint32_t PARKING_BUS_QUIET_MS = 10 * 1000; // the bus asleep for this long: deep sleep
 constexpr uint32_t PARKING_CPU_MHZ = 80; // until then; any lower would change the CAN controller's clock
 
+// Keyless entry (src/keyless_service.cpp; what can be tuned from the page is in
+// lib/keyless/settings.h). On core 0, as NimBLE itself is, and below it; the
+// CAN side runs in the loop that reads the bus, on core 1.
+constexpr int TASK_PRIO_KEYLESS = 4;
+constexpr int CORE_KEYLESS = 0;
+constexpr uint32_t STACK_SIZE_KEYLESS = 6144;
+constexpr uint32_t KEYLESS_TICK_MS = 20;         // the longest it waits for something to happen
+constexpr uint32_t KEYLESS_WATCHDOG_MS = 15000;  // parked: nobody would press a button on a hung board
+
 // Maintenance mode (src/maintenance.cpp): OTA updates and the settings page.
 // Updates come from this repository's rolling GitHub release, which the
 // build workflow (.github/workflows/build-firmware.yml) refreshes on every
@@ -100,6 +109,8 @@ constexpr const char *OTA_REPO = "fellettigiacomo/toyota-yaris-3rd-gen-virtual-c
 constexpr const char *OTA_RELEASE_TAG = "firmware-latest";
 constexpr const char *MAINT_AP_SSID = "YARIS-COCKPIT"; // the cockpit's own network, when the saved one is missing
 constexpr uint32_t MAINT_JOIN_TIMEOUT_MS = 15000;      // waiting for the saved network
+constexpr uint32_t MAINT_KEY_JOIN_TIMEOUT_MS = 90000;  // ... for the key's guided procedure, which has no other
+constexpr uint32_t MAINT_KEY_REJOIN_MS = 8000;         // ... and lost during it: tried again this often
 constexpr uint32_t MAINT_IDLE_CLOSE_MS = 10 * 60 * 1000; // nothing pressed, no page open: close by itself
 // Sending the scenes to WLED (maintenance.cpp): its access point is joined
 // with this password until another is set on the page (WLED's own default).

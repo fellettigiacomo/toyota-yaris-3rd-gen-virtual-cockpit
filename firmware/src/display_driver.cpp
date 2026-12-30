@@ -259,7 +259,7 @@ void initLvgl() {
     // the same way, opcode 0x02 and the command in the middle byte.
     esp_lcd_panel_io_tx_param(g_panelIo, (0x02 << 24) | (LCD_CMD_SLPIN << 8), nullptr, 0);
     Imu::sleep();
-    Parking::enter();
+    Parking::enter(CanDecoder::getSnapshot().powertrain_seen);
 }
 
 void lvglTask(void *) {

@@ -11,6 +11,7 @@
 //   switched off, after a trip        the summary: 15 s, or until a press; then park
 //   switched off, without a trip      park after 5 s
 //   not heard at all since start-up   park 2 min after the last press
+//   nothing to wait for (parkNow)     park at once, unless the car is on
 //
 // Maintenance, while it is open, holds all of this; closing it starts it over.
 //
@@ -28,6 +29,7 @@ public:
         bool press = false;      // a button or a tap
         bool hold = false;       // maintenance is open
         bool mayPark = true;     // false while a restart would break something
+        bool parkNow = false;    // the driver is getting out, and the key is waited for
     };
 
     State update(const Input &in) {
@@ -41,6 +43,7 @@ public:
             m_recapOver = false;
         }
         if (awake) return State::Awake;
+        if (in.parkNow && in.mayPark) return State::Park;
 
         if (carOff && in.trip && !m_recapOver) {
             // One that runs out while parking has to wait just stays up.

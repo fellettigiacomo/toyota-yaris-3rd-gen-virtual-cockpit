@@ -192,6 +192,10 @@ bool noteLook(const Maintenance::Status &s, NoteLook &look) {
         look.color = kAmber;
         snprintf(look.text, sizeof(look.text), "WLED NOT UPDATED \xC2\xB7 SEE THE PAGE");
         return true;
+    case Note::KeySetup:
+        look.color = Colors::kAccentCyan;
+        snprintf(look.text, sizeof(look.text), "SETTING UP THE KEY \xC2\xB7 FOLLOW THE PAGE");
+        return true;
     }
     return false;
 }

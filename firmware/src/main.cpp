@@ -5,7 +5,9 @@
 //   ambient   (lib/ambient) - ESP-NOW link to the WLED ambient LEDs, core 1
 //   maint     (maintenance.cpp) - OTA updates and the settings page, core 1,
 //             idle until maintenance mode is opened
-// None of them exist while the board is parked, the car being off: setup()
+//   keyless   (keyless_service.cpp) - Bluetooth to the key, core 0; only in a
+//             start with Bluetooth: the key's guided procedure, or parked
+// None of the others exist while the board is parked, the car being off: setup()
 // then stops at Parking::begin() (parking.h).
 //
 // Build with `pio run -e demo` (DEMO_FAKE_DATA) to sweep the UI through
@@ -17,6 +19,7 @@
 #include "board.h"
 #include "can_decoder.h"
 #include "display_driver.h"
+#include "keyless_service.h"
 #include "parking.h"
 #include "usb_dump.h"
 #include "ambient_control.h"
@@ -26,6 +29,7 @@
 
 void setup() {
     Serial.begin(SERIAL_BAUD);
+    KeylessService::begin(); // before anything can wait: a door press may be left to release
     const bool fromParking = Parking::begin(); // parked: returns when the car is on
     if (!fromParking) delay(300); // let USB-CDC/serial monitor attach
     Serial.println("\n[main] virtual-cockpit starting");
@@ -42,15 +46,20 @@ void setup() {
     Maintenance::begin();
     Profiles::begin();
 
-    UsbDump::begin(); // before CanDecoder, whose RX task feeds it
+    // The key's guided procedure needs the RAM of what it can do without.
+    const bool keySetup = KeylessService::role() == KeylessService::Role::Guided;
+    if (!keySetup) UsbDump::begin(); // before CanDecoder, whose RX task feeds it
     CanDecoder::begin();
     DisplayDriver::begin();
 
     // WiFi takes a large share of internal RAM; the display's DMA chunk
     // buffer has to come from there too, so it is allocated first.
     if (!DisplayDriver::waitBuffersReady(5000)) Serial.println("[main] display buffers not ready after 5 s");
-    // ESP-NOW is a radio of its own: the CAN side stays listen-only.
-    AmbientLink::begin(Maintenance::wledSsid(), CORE_AMBIENT, TASK_PRIO_AMBIENT); // as saved on the page
+    // ESP-NOW is a radio of its own: the CAN side stays listen-only. It keeps
+    // the antenna to itself, which Bluetooth does not stand.
+    if (!keySetup) {
+        AmbientLink::begin(Maintenance::wledSsid(), CORE_AMBIENT, TASK_PRIO_AMBIENT); // as saved on the page
+    }
 
     Serial.println("[main] all tasks started");
 }

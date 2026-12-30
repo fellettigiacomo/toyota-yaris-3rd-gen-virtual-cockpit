@@ -250,6 +250,7 @@ void decodeIntoState(VehicleState &state, uint32_t id, const uint8_t *d, uint8_t
 #ifndef DEMO_FAKE_DATA
 
 #include "can_bus.h"
+#include "keyless_can.h"
 #include "driver/twai.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
@@ -264,10 +265,10 @@ volatile uint32_t g_busErrorCount = 0;
 volatile uint32_t g_busOffCount = 0;
 volatile uint32_t g_rxOverflowCount = 0;
 
-void pollAlerts() {
+uint32_t pollAlerts() {
     uint32_t alerts = 0;
     if (twai_read_alerts(&alerts, 0) != ESP_OK) {
-        return;
+        return 0;
     }
     if (alerts & TWAI_ALERT_BUS_ERROR) g_busErrorCount++;
     if (alerts & (TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_RX_FIFO_OVERRUN)) {
@@ -287,8 +288,10 @@ void pollAlerts() {
     if (alerts & TWAI_ALERT_BUS_OFF) {
         g_busOffCount++;
         Serial.println("[can_decoder] WARNING: TWAI bus-off detected, restarting driver");
-        twai_initiate_recovery();
+        // Keyless entry, which transmits, starts it afresh by itself.
+        if (!KeylessCan::busy()) twai_initiate_recovery();
     }
+    return alerts;
 }
 
 void canRxTask(void *) {
@@ -300,11 +303,12 @@ void canRxTask(void *) {
 
     for (;;) {
         twai_message_t msg;
-        esp_err_t err = twai_receive(&msg, pdMS_TO_TICKS(50));
+        esp_err_t err = twai_receive(&msg, KeylessCan::wait());
         if (err == ESP_OK) {
             // Every frame, RTR included: the dump is the raw bus, not just
             // what this decoder understands.
             UsbDump::push(msg.identifier, msg.extd, msg.rtr, msg.data_length_code, msg.data);
+            KeylessCan::onFrame(msg);
         }
         if (err == ESP_OK && !msg.rtr) {
             taskENTER_CRITICAL(&g_stateMux);
@@ -313,7 +317,7 @@ void canRxTask(void *) {
             framesInWindow++;
         }
 
-        pollAlerts();
+        KeylessCan::tick(pollAlerts());
 
         uint64_t nowUs = esp_timer_get_time();
         uint64_t elapsedUs = nowUs - windowStartUs;

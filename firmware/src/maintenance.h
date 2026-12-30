@@ -39,6 +39,13 @@
 // once it has restarted. WLED writes it to its other app slot: cut off half
 // way, it stays on the version it had. It keeps its settings and presets.
 //
+// The key (keyless_service.h): its card on the page shows and changes what is
+// stored at any time. The guided procedure needs Bluetooth, and so a restart of
+// the board: maintenance then opens again by itself, with nothing but that card,
+// joins the saved network (never opening its own: Bluetooth and an access point
+// do not go together on this chip) and checks for no updates. Closing it
+// restarts the board once more, into parking mode if the car is off.
+//
 // Rollback: a new build only counts as good once it has booted and brought
 // the network up (step 2 or 3 reached), or -- if maintenance could not
 // reopen, the car being on the move -- once its UI has run for two minutes.
@@ -78,6 +85,7 @@ enum class Note : uint8_t {
     LedSyncFailed,   // ... and could not be given them: the page says why
     WledUpdated,     // WLED runs the version it should now
     WledNotUpdated,  // ... and does not, though it is due: the page says why
+    KeySetup,        // the key's guided procedure is open: follow the page
 };
 
 struct Status {
@@ -101,8 +109,9 @@ const char *buildName();
 // then). Read once at boot, for the LED link; the page hands it a new one.
 const char *wledSsid();
 
-// An update (or an upload) just rebooted the board: maintenance should open
-// again as soon as the boot splash is over, to finish the job.
+// An update (or an upload) just rebooted the board, or the key's guided
+// procedure did: maintenance should open again as soon as the boot splash is
+// over, to finish the job.
 bool reopenAfterBoot();
 
 void start(); // no-op if already open

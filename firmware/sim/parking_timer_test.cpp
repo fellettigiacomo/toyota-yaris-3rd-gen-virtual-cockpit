@@ -158,6 +158,32 @@ void maintenance() {
     b.until(State::Park, PARKING_RECAP_MS);
 }
 
+void nothingToWaitFor() {
+    Bench b("the driver getting out during the summary");
+    b.drive(true);
+    b.until(State::Recap, PARKING_CAR_OFF_MS);
+    b.stay(State::Recap, 3000);
+    b.in.parkNow = true;
+    b.until(State::Park, 0);
+
+    Bench c("the same with a build still on trial");
+    c.in.mayPark = false;
+    c.in.parkNow = true;
+    c.drive(true); // never with the car on
+    c.until(State::Recap, PARKING_CAR_OFF_MS);
+    c.stay(State::Recap, 3 * PARKING_RECAP_MS);
+    c.in.mayPark = true;
+    c.until(State::Park, 0);
+
+    Bench d("the key's session over, the car not heard");
+    d.in.hold = true;
+    d.stay(State::Awake, 60000);
+    d.in.parkNow = true;
+    d.stay(State::Awake, 1000);
+    d.in.hold = false;
+    d.until(State::Park, 0);
+}
+
 } // namespace
 
 int main() {
@@ -171,6 +197,7 @@ int main() {
     noCar();
     inUseWithoutTrip();
     maintenance();
+    nothingToWaitFor();
     if (g_failures == 0) std::printf("parking timer: all as expected\n");
     return g_failures != 0;
 }

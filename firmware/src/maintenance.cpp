@@ -7,7 +7,11 @@
 #include "ambient_scenes.h"
 #include "ambient_wled_files.h"
 #include "ambient_wled_firmware.h"
+#include "can_decoder.h"
+#include "keyless_service.h"
+#include "keyless_web.h"
 #include "profiles.h"
+#include "restart.h"
 #include "wled_version.h"
 
 #include <Arduino.h>
@@ -256,8 +260,18 @@ void sendJson(int code, const String &body) {
     g_server.send(code, "application/json", body);
 }
 
+// The key's guided procedure is open: the radio is shared with Bluetooth, and
+// there is no memory to spare for a download.
+bool keySetup() { return KeylessService::role() == KeylessService::Role::Guided; }
+
 void sendOk() { sendJson(200, "{\"ok\":true}"); }
 void sendError(int code, const char *msg) { sendJson(code, String("{\"ok\":false,\"error\":") + jsonString(msg) + "}"); }
+
+bool refusedInKeySetup() {
+    if (!keySetup()) return false;
+    sendError(409, "Not while the key is being set up: close that first.");
+    return true;
+}
 
 void handleStatus() {
     touch();
@@ -277,6 +291,7 @@ void handleStatus() {
     j += ",\"repo\":" + jsonString(OTA_REPO);
     j += ",\"own\":" + String(g_hotspot ? "true" : "false"); // on the cockpit's own network
     j += ",\"rssi\":" + String(g_hotspot ? 0 : WiFi.RSSI());
+    j += ",\"keySetup\":" + String(keySetup() ? "true" : "false");
     bool synced = ledsInSync() && g_ledState != LedState::Syncing;
     const char *led = synced ? "synced"
                       : g_ledState == LedState::Syncing ? "syncing"
@@ -302,6 +317,7 @@ void handleStatus() {
 
 void handleScan() {
     touch();
+    if (refusedInKeySetup()) return;
     // On the cockpit's own network the LED link is running and may scan for
     // WLED itself: one scan at a time.
     if (g_hotspot) AmbientLink::pause();
@@ -334,6 +350,7 @@ void handleScan() {
 
 void handleWifi() {
     touch();
+    if (refusedInKeySetup()) return;
     String ssid = g_server.arg("ssid");
     String pass = g_server.arg("password");
     if (ssid.isEmpty() || ssid.length() > 32) return sendError(400, "The network name must be 1 to 32 characters.");
@@ -365,6 +382,7 @@ void handleHotspotPassword() {
 
 void handleCheck() {
     touch();
+    if (refusedInKeySetup()) return;
     if (g_hotspot) return sendError(409, "Not on the internet: the cockpit is on its own network.");
     g_requests |= kCheck;
     sendOk();
@@ -402,6 +420,7 @@ void handleWledNetwork() {
 
 void handleSyncLeds() {
     touch();
+    if (refusedInKeySetup()) return;
     if (AmbientLink::channel() <= 0) return sendError(409, "WLED has not been seen since the cockpit started: is it on?");
     g_requests |= kSyncLeds;
     sendOk();
@@ -491,6 +510,10 @@ void handleUpload() {
         setProgress(0);
         setPhase(Phase::Uploading);
         Serial.printf("[maint] upload: %s, %d bytes\n", u.filename.c_str(), g_uploadTotal);
+        if (keySetup()) {
+            g_uploadError = "Not while the key is being set up: close that first.";
+            break;
+        }
         if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) g_uploadError = "No room for the new build.";
         break;
     case UPLOAD_FILE_WRITE:
@@ -560,6 +583,8 @@ void setupRoutes() {
     g_server.on("/api/profiles", HTTP_GET, handleProfiles);
     g_server.on("/api/profile", HTTP_POST, handleProfileSave);
     g_server.on("/api/profile/delete", HTTP_POST, handleProfileDelete);
+    KeylessWeb::setupRoutes(g_server, {touch, [] { return g_hotspot; }, [] { return g_ssid[0] != '\0'; },
+                                       [] { return !g_onTrial; }, [] { g_stopReq = true; }});
     g_server.onNotFound(handleNotFound);
 }
 
@@ -1114,6 +1139,50 @@ void closeNetwork() {
     WiFi.mode(WIFI_STA);
 }
 
+// The whole of a session with the key's guided procedure in it: join the saved
+// network, start Bluetooth, serve until closed. Nothing else: see maintenance.h.
+// Always false: there is no starting over.
+bool keySession() {
+    // The phone may have gone looking for another network meanwhile: it is given time.
+    const uint32_t start = millis();
+    while (!join()) {
+        if (stopping()) return false;
+        if (millis() - start >= MAINT_KEY_JOIN_TIMEOUT_MS) {
+            Serial.println("[maint] key setup: the saved network is not there");
+            closeNetwork();
+            Restart::into(Restart::For::Maintenance); // which has other ways to be reached
+        }
+    }
+    confirmBuild();
+    setNote(Note::KeySetup);
+    setPhase(Phase::Online);
+    g_server.begin();
+    g_serving = true;
+    KeylessService::startSetup();
+    touch();
+    uint32_t tryMs = millis();
+    while (!stopping()) {
+        serve();
+        const uint32_t now = millis();
+        if (WiFi.status() == WL_CONNECTED) {
+            tryMs = now;
+        } else if (now - tryMs >= MAINT_KEY_REJOIN_MS) {
+            // The phone, out for a walk with the key, has lost it. What is
+            // being recorded goes on without.
+            tryMs = now;
+            WiFi.disconnect();
+            WiFi.begin(g_ssid, g_pass[0] ? g_pass : nullptr);
+        }
+        if (KeylessService::recording()) touch();
+        if (now - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS && millis() - g_lastActivityMs >= MAINT_IDLE_CLOSE_MS) {
+            Serial.println("[maint] idle: closing");
+            g_stopReq = true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    return false;
+}
+
 // One pass: join or open the hotspot, check, serve until closed. True to start
 // over: a new network saved, WLED to be asked for its version, or the saved
 // network lost on the way back from it.
@@ -1126,6 +1195,7 @@ bool session() {
     // radio is free. Otherwise (and after a failure) only from the page.
     g_wledAsked = false;
     g_wledError[0] = '\0';
+    if (keySetup()) return keySession();
     if (g_firstSession && g_reopen && !ledsInSync() && AmbientLink::channel() > 0) syncLeds();
     if (stopping()) return false;
     // Is WLED due an update as well? Not known to be on the right version, it
@@ -1220,6 +1290,13 @@ void maintTask(void *) {
             closeNetwork();
             vTaskDelay(pdMS_TO_TICKS(300)); // let the page show its answer first
         }
+        if (keySetup()) {
+            KeylessService::stop(Keyless::StopReason::SessionOver);
+            const VehicleState car = CanDecoder::getSnapshot();
+            // Bluetooth's memory and the LEDs come back with a restart. With
+            // the car off that is the one into parking mode, which is next.
+            if (car.powertrain_seen && millis() - car.powertrain_ms < PARKING_CAR_OFF_MS) Restart::into(Restart::For::Cockpit);
+        }
         closeNetwork();
         AmbientLink::resume(false);
         setPhase(Phase::Off);
@@ -1266,10 +1343,11 @@ const char *buildName() { return g_buildName; }
 
 const char *wledSsid() { return g_wledSsid; }
 
-bool reopenAfterBoot() { return g_reopen; }
+bool reopenAfterBoot() { return g_reopen || keySetup() || Restart::reason() == Restart::For::Maintenance; }
 
 void start() {
     if (!g_task || g_running) return;
+    if (keySetup() && KeylessService::setupStarted()) return; // over: the board is about to restart
     g_stopReq = false;
     g_requests = kNone;
     g_running = true;

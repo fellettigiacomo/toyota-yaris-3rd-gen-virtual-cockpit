@@ -34,7 +34,7 @@ struct RadioEvent {
         Disconnected,
         Prepared, // characteristics found, answers subscribed to
         PrepareFailed,
-        Secured, // encrypted, by LE Secure Connections
+        Secured, // encrypted; that it is by LE Secure Connections the key checks
         SecureFailed,
         Info,
         Stored, // the pairing characteristic took what was written

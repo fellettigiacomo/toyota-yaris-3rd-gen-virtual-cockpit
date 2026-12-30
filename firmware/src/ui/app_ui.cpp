@@ -7,6 +7,7 @@
 #include "summary_ui.h"
 #include "ambient_ui.h"
 #include "maintenance_ui.h"
+#include "keyless_service.h"
 #include "maintenance.h"
 #include "welcome_ui.h"
 #include "profiles.h"
@@ -359,6 +360,7 @@ void update(const VehicleState &state) {
     // Still open when this update began: the press that closed it is its own.
     parking.hold = maintenanceWasShown || MaintenanceUi::shown();
     parking.mayPark = !state.usb_dump && Maintenance::mayRestart();
+    parking.parkNow = KeylessService::parkNow();
     const ParkingTimer::State parkingState = g_parkingTimer.update(parking);
     const bool carOff = g_parkingTimer.carOff();
     g_parkingDue = parkingState == ParkingTimer::State::Park;
