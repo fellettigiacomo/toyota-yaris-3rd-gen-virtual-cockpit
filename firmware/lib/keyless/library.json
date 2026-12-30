@@ -1,0 +1,7 @@
+{
+  "name": "keyless",
+  "version": "1.0.0",
+  "description": "Keyless entry without the hardware: protocol, the key's logic, the car's decisions, the CAN sequence. Shared by the cockpit, the key (../../../remote) and the PC tests (../../sim/keyless).",
+  "frameworks": "*",
+  "platforms": "*"
+}
