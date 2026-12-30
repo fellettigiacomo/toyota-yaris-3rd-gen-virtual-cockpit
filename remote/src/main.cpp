@@ -41,8 +41,10 @@ constexpr uint32_t kMuteForMs = 30000; // should be advertising and cannot: rest
 // that at least the red light gets its turn.
 constexpr uint32_t kSensorStarting = 0x4D4F5600;
 constexpr uint32_t kSensorTries = 2;
+constexpr uint32_t kSensorForgivenMs = 3600000;
 __attribute__((section(".noinit"))) uint32_t g_sensorMark;
 bool g_sensorLeftAlone = false;
+uint32_t g_sensorHung = 0; // watchdog resets in a row while talking to it
 
 // --- state -----------------------------------------------------------------------
 
@@ -320,6 +322,12 @@ void handle(Event &e, uint32_t nowMs) {
 
 constexpr uint8_t kSensorFaults = Info::kFaultMotionSensor | Info::kFaultMotionInterrupt;
 
+// Whatever hangs in here takes the board down, and is counted at the next start.
+struct SensorMark {
+    SensorMark() { g_sensorMark = kSensorStarting + g_sensorHung + 1; }
+    ~SensorMark() { g_sensorMark = 0; }
+};
+
 void startSensor(bool afterWatchdog) {
     const uint32_t tried = g_sensorMark - kSensorStarting;
     const uint32_t hung = afterWatchdog && tried <= kSensorTries ? tried : 0;
@@ -328,18 +336,18 @@ void startSensor(bool afterWatchdog) {
         g_faults |= Info::kFaultMotionSensor;
         return;
     }
-    g_sensorMark = kSensorStarting + hung + 1;
+    g_sensorHung = hung;
+    const SensorMark mark;
     g_faults |= Motion::begin();
-    g_sensorMark = 0;
 }
 
 // Without it the key falls silent for good, and nobody would know why: one that
 // has lost its settings, or does not answer any more, is started again.
 void checkSensor() {
-    if (g_sensorLeftAlone || Motion::healthy()) return;
-    g_sensorMark = kSensorStarting + 1;
+    if (g_sensorLeftAlone) return;
+    const SensorMark mark;
+    if (Motion::healthy()) return;
     const uint8_t faults = Motion::restart();
-    g_sensorMark = 0;
     g_faults = static_cast<uint8_t>((g_faults & ~kSensorFaults) | faults);
 }
 
@@ -411,7 +419,11 @@ void loop() {
 
     if (now - polledMs >= kPollMs) {
         polledMs = now;
-        if (Motion::moved()) g_fob.moved(now);
+        if (!g_sensorLeftAlone) {
+            const SensorMark mark;
+            if (Motion::moved()) g_fob.moved(now);
+        }
+        if (now - g_startMs >= kSensorForgivenMs) g_sensorHung = 0;
     }
     if (now - checkedMs >= kSensorCheckEveryMs) {
         checkedMs = now;

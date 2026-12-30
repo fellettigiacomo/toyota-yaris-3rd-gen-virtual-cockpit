@@ -16,8 +16,11 @@
 //
 // Locks: the car is off, the doors are closed, and the key, which has been at
 // the car, is heard going away: under `far` for a few seconds in a row, moving
-// all along. Never because it is no longer heard. A key left in the car lies
-// still, and gets nowhere near `far` if the thresholds come from the survey.
+// all along. Never because it is no longer heard. "At the car" is since the
+// last door was shut, and since it last lay still or was lost: a key that was
+// just covered up by the shopping in the boot is as weak as one far away, and
+// must not pass for one that has left. One that has lain still for a while is
+// more likely to have been left in the car: it has to be gone twice as long.
 //
 // Neither: while the original remote is in charge, which is from a press of it
 // until the key has gone away and is back; or too often.
@@ -69,6 +72,12 @@ public:
     bool armed() const { return m_armed; }       // it has been away: may unlock
     bool wasNear() const { return m_wasNear; }   // it has been at the car: may lock
     bool remoteInCharge() const { return m_remote; }
+    // The car has locked itself again after we unlocked it: once for each time.
+    bool takeRelocked() {
+        const bool is = m_relocked;
+        m_relocked = false;
+        return is;
+    }
     bool limited() const { return m_limited; }   // the limit on commands is holding it back
 
 private:
@@ -79,8 +88,13 @@ private:
     static constexpr uint32_t kMinPauseMs = 5000;
     static constexpr uint32_t kPeriodMs = 600000;
     static constexpr int kMinRun = 4;
+    static constexpr int kHereRun = 4;
+    static constexpr uint32_t kRelockMs = 90000; // after this the locks are somebody's doing
+    static constexpr int kMaxReopen = 2;
 
     void away(); // it has gone away, or is known to have been
+    void notHere(); // whatever it did so far, it has to be seen at the car for sure before it can leave
+    void watchRelock(uint32_t nowMs, const CarState &car);
     bool mayCommand(uint32_t nowMs, const Settings &settings);
 
     LevelFilter m_filter;
@@ -97,6 +111,7 @@ private:
     bool m_remote = false;
     bool m_backFirst = false; // since the remote: half way is not enough for having been at the car
 
+    int m_hereRun = 0;      // answers in a row from half way or nearer
     bool m_nearRun = false; // at or above `near`...
     uint32_t m_nearMs = 0;  // ... since
     bool m_farRun = false;  // under `far`...
@@ -107,6 +122,13 @@ private:
     uint8_t m_unlockFailures = 0; // in a row, of the kind worth another try
     uint8_t m_lockFailures = 0;
     bool m_limited = false;
+
+    bool m_slept = false; // or was lost, or the remote was used, with no door opened since
+
+    bool m_unlocked = false; // by us...
+    uint32_t m_unlockedMs = 0; // ... then, and no door has been opened since
+    int m_reopened = 0; // times it has been made ready again since it was last away
+    bool m_relocked = false;
     int m_commandCount = 0;
     uint32_t m_commandMs[kMaxCommands] = {}; // the latest first
 };

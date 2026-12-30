@@ -118,6 +118,14 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await ctx.setOffline(false);
     await until('and it goes on by itself', async () => !(await page.locator('#kStale').isVisible()));
     await until('the verdict', says('#kVerdict', SHORT ? /Enough to unlock, not to lock/ : /The margin is enough/));
+    if (!SHORT) {
+      await until('but the boot was never seen open', says('#kVerdict', /has not reported its boot open/));
+      await shot('2_no_boot');
+      await world('lid');
+      await wait(300);
+      await world('close');
+      await until('now it was', says('#kVerdict', /The margin is enough\. At/));
+    }
     await shot('2_verdict');
     await page.locator('#s2 button:has-text("Next step")').click();
 

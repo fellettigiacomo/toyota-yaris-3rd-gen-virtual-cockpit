@@ -14,7 +14,7 @@ enum class LogType : uint8_t {
     Boot,            // mode, reset reason, strikes, search allowed or why not
     SearchStarted,   // ms it took / 10
     SearchStopped,   // StopReason
-    Strike,          // how many
+    Strike,          // how many, 1: the CAN driver
     RadioFailed,     // reason (2)
     Linked,          //
     Unlinked,        // reason (2)
@@ -45,6 +45,10 @@ enum class LogType : uint8_t {
     SearchEnabled,   // by hand, after a cut-off
     ClockSet,        //
     ParkLimit,       // hours
+    BodyFrame,       // 0x620, all of it, when it changes during the guided procedure
+    BootSeen,        // 0x620 byte 5
+    Relocked,        // 1: unlocks once more
+    ReleaseLate,     //
 };
 
 enum class StopReason : uint8_t { CarOn, Button, ParkLimit, Failed, SessionOver };

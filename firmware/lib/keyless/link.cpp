@@ -139,7 +139,12 @@ void Link::forget(uint32_t nowMs) {
     wipe(m_pairing.secret, sizeof(m_pairing.secret));
     m_pairing = Pairing();
     if (m_state == State::Starting || m_state == State::Off || m_state == State::Failed) return;
-    if (m_state != State::Idle && m_state != State::Closing) close(nowMs, 0);
+    if (m_state == State::Scanning) {
+        m_radio.scan(false);
+        to(State::Idle, nowMs, 0);
+    } else if (m_state != State::Idle && m_state != State::Closing) {
+        close(nowMs, 0);
+    }
 }
 
 bool Link::confirm(Purpose purpose) {

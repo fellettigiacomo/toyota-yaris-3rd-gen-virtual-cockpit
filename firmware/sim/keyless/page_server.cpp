@@ -125,6 +125,7 @@ void act(const std::string &what, double metres) {
     if (what == "handle") w.car.openFromInside(w.now);
     if (what == "button") w.car.unlockInside(w.now);
     if (what == "open") w.car.openDoor(0x20, w.now);
+    if (what == "lid") w.car.openDoor(0x02, w.now); // the boot: a guess, see CarState::doors
     if (what == "close") w.car.closeDoors(w.now);
     if (what == "deaf") w.car.deaf = true;
     if (what == "heal") w.car.deaf = false;

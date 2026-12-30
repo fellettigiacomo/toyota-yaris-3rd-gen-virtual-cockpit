@@ -15,7 +15,7 @@ struct Settings {
     int16_t farDbm = -85;  // less than this: it has gone away
     int16_t nearMs = 500;  // ... for this long, before unlocking
     int16_t farMs = 3000;  // ... before locking
-    int16_t lostS = 30;    // not heard for this long, without having said it lies still: away
+    int16_t lostS = 30;    // not heard for this long: lost
     int16_t closedS = 2;   // the doors have been closed for this long, before locking
 
     int16_t scanOnMs = 270; // listen for this long...
@@ -36,7 +36,7 @@ inline constexpr SettingInfo kSettings[] = {
     {"near", &Settings::nearDbm, -95, -30},
     {"far", &Settings::farDbm, -100, -36},
     {"nearMs", &Settings::nearMs, 0, 5000},
-    {"farMs", &Settings::farMs, 2000, 15000},
+    {"farMs", &Settings::farMs, 3000, 15000},
     {"lostS", &Settings::lostS, 15, 600},
     {"closedS", &Settings::closedS, 1, 60},
     {"scanOnMs", &Settings::scanOnMs, 60, 2000},

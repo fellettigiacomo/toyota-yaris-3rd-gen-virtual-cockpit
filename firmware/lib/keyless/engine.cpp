@@ -6,6 +6,7 @@ namespace {
 constexpr uint32_t kWhereLogMs = 2000;      // not more often than this
 constexpr uint32_t kInsideWaitMs = 300000;  // for the car to be opened from the inside
 constexpr uint32_t kHandleMs = 2500;        // from the handle unlocking it to the door being open
+constexpr int kMaxBodyFrames = 100;         // logged per session
 constexpr uint32_t kFirstCountersMs = 300000;
 constexpr uint32_t kCountersMs = 3600000;
 
@@ -95,7 +96,9 @@ void Engine::onPaired(const Pairing &pairing, const Info &info) {
     if (another) {
         // Another antenna, another signal; and whatever was switched on was so
         // on the strength of tests made with the old one.
+        const bool bootSeen = m_progress.bootSeen; // that is the car's
         m_progress = Progress();
+        m_progress.bootSeen = bootSeen;
         for (RecordingFault &fault : m_faults) fault = RecordingFault::None;
         m_host.saveProgress(m_progress);
         switchOffWhatIsNotReady();
@@ -177,6 +180,21 @@ void Engine::watchCar(const CarState &car) {
         log(LogType::Doors, car.ignition, car.doors);
     }
     // On its way from one to the other it is mixed for a moment: no news.
+    if (m_mode == Mode::Guided && car.doorsKnown) {
+        // Byte 1 says that something has changed, and goes back by itself.
+        bool news = !m_car.doorsKnown;
+        for (int i = 2; i < 8; i++) news |= car.body[i] != m_car.body[i];
+        if (news && m_bodyFrames < kMaxBodyFrames) {
+            m_bodyFrames++;
+            log(LogType::BodyFrame, car.body[0], car.body[1], car.body[2], car.body[3], car.body[4], car.body[5],
+                car.body[6], car.body[7]);
+        }
+        if (car.bootOpen() && !m_progress.bootSeen) {
+            m_progress.bootSeen = true;
+            m_host.saveProgress(m_progress);
+            log(LogType::BootSeen, car.doors);
+        }
+    }
     if (car.locksKnown && (!m_car.locksKnown || car.locks != m_car.locks)) log(LogType::Locks, car.locks);
     if (car.carOnSeen && !m_car.carOnSeen) log(LogType::CarOn);
 
@@ -214,9 +232,14 @@ void Engine::logCounters() {
 void Engine::tick(uint32_t nowMs, const CarState &car, const DoorStatus &door) {
     m_nowMs = nowMs;
     if (m_mode == Mode::Off) return;
-    if (!m_doorKnown) m_doorsFinished = door.finished;
+    if (!m_doorKnown) {
+        m_doorsFinished = door.finished;
+        m_lateReleases = door.lateReleases;
+    }
     m_doorKnown = true;
     watchCar(car);
+    if (door.lateReleases != m_lateReleases) log(LogType::ReleaseLate);
+    m_lateReleases = door.lateReleases;
     if (door.finished != m_doorsFinished) {
         m_doorsFinished = door.finished;
         onDoorOver(door);
@@ -237,6 +260,7 @@ void Engine::tick(uint32_t nowMs, const CarState &car, const DoorStatus &door) {
         logDecision(wanted, false);
     }
 
+    if (m_decider.takeRelocked()) log(LogType::Relocked, m_decider.armed());
     if (m_decider.where() != m_where && nowMs - m_whereMs >= kWhereLogMs) {
         m_where = m_decider.where();
         m_whereMs = nowMs;
@@ -343,7 +367,7 @@ bool Engine::mayUnlock() const {
 
 bool Engine::mayLock() const {
     return m_pairing.valid && m_progress.verdict.complete && m_progress.verdict.lockOk && m_progress.unlockWorked &&
-           m_progress.lockWorked && m_progress.insideOpened;
+           m_progress.lockWorked && m_progress.insideOpened && m_progress.bootSeen;
 }
 
 void Engine::switchOffWhatIsNotReady() {
@@ -369,6 +393,10 @@ Refusal Engine::setSetting(const char *key, int value) {
     Settings changed = m_settings;
     changed.*info->field = static_cast<int16_t>(value);
     const Verdict &v = m_progress.verdict;
+    // Weaker than this and the car opens to a key that is still some way off.
+    if (v.complete && changed.nearDbm != m_settings.nearDbm && changed.nearDbm < v.awayDbm + kNearAboveAway) {
+        return Refusal::BadValue;
+    }
     // Nearer than this and a key left in the car could pass for one going away.
     if (v.lockOk && changed.farDbm > v.baseDbm - kFarBelowBase) return Refusal::BadValue;
     Settings clamped = changed;

@@ -20,6 +20,7 @@ void CarState::onFrame(const CanFrame &frame, uint32_t nowMs) {
         doors = d[5];
         ignition = d[4] & 0x30;
         doorsMs = nowMs;
+        for (int i = 0; i < 8; i++) body[i] = i < frame.length ? d[i] : 0;
     } else if (frame.id == kIdLocks && frame.length >= 3) {
         locksKnown = true;
         locks = d[2] & 0x1F;

@@ -52,6 +52,9 @@ public:
     bool start(DoorAction action, const CarState &car, uint32_t nowMs);
     // Only lets go of a press the board did not live to release.
     void startRelease(uint8_t count, uint32_t nowMs);
+    // While idle: a release that nobody acknowledged goes out again as soon as the
+    // car is heard once more, or a while later. True if it is under way.
+    bool releaseAgain(uint32_t nowMs);
     void abort() { m_abort = m_step != Step::Idle; }
 
     void onFrame(const CanFrame &frame);
@@ -80,6 +83,7 @@ private:
     void sendPress(CanPort &port, CarState &car, uint32_t nowMs);
     void sendRelease(CanPort &port, uint32_t nowMs);
     void letGo(CanPort &port, uint32_t nowMs);
+    void beginRelease(uint32_t nowMs);
     void finish(CanPort &port, DoorResult result, uint32_t nowMs);
     void to(Step step, uint32_t nowMs, uint32_t forMs);
     bool over(uint32_t nowMs) const { return static_cast<int32_t>(nowMs - m_deadlineMs) >= 0; }
@@ -93,6 +97,9 @@ private:
     bool m_joined = false; // transmitting, and the last wake-up frame was acknowledged
     bool m_releaseLost = false;
     bool m_stuck = false;
+    bool m_heard = false;    // a frame, since the release was given up
+    uint8_t m_againLeft = 0; // rounds
+    uint32_t m_lostMs = 0;
     uint8_t m_count = 0; // of the press under way
     uint8_t m_attempts = 0;
     uint8_t m_presses = 0;

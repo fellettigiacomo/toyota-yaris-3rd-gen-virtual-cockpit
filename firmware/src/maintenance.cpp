@@ -267,11 +267,11 @@ bool keySetup() { return KeylessService::role() == KeylessService::Role::Guided;
 // Another site open on the phone can send requests here too, updates included, but
 // not with a header of the page's own: the browser would first ask this server,
 // which does not answer. Nor under a name of its own pointed at this address.
-bool trusted() {
-    if (!g_server.hasHeader("X-Cockpit")) return false;
+bool byAddress() {
     const String host = g_server.hostHeader();
     return host == WiFi.localIP().toString() || (g_hotspot && host == WiFi.softAPIP().toString());
 }
+bool trusted() { return g_server.hasHeader("X-Cockpit") && byAddress(); }
 
 constexpr char kNotFromThePage[] = "Not from the cockpit's own page: reload it.";
 
@@ -295,6 +295,7 @@ void onPost(const char *path, void (*handler)()) {
 
 void handleStatus() {
     touch();
+    if (!byAddress()) return sendError(403, kNotFromThePage); // it has passwords in it
     Status s = status();
     String j = "{";
     j += "\"phase\":" + jsonString(phaseName(s.phase));
@@ -527,13 +528,13 @@ void handleUpload() {
         g_uploadOk = false;
         g_uploadError = nullptr;
         g_uploadTotal = g_server.clientContentLength();
-        setProgress(0);
-        setPhase(Phase::Uploading);
-        Serial.printf("[maint] upload: %s, %d bytes\n", u.filename.c_str(), g_uploadTotal);
         if (!trusted()) {
             g_uploadError = kNotFromThePage;
             break;
         }
+        setProgress(0);
+        setPhase(Phase::Uploading);
+        Serial.printf("[maint] upload: %s, %d bytes\n", u.filename.c_str(), g_uploadTotal);
         if (keySetup()) {
             g_uploadError = "Not while the key is being set up: close that first.";
             break;
@@ -574,8 +575,15 @@ void handleUpload() {
     }
 }
 
+void toThePage() {
+    g_server.sendHeader("Location", "http://192.168.4.1/");
+    g_server.send(302, "text/plain", "");
+}
+
 void handlePage() {
     touch();
+    // Opened under some other name, the page could show but not do anything.
+    if (g_hotspot && !byAddress()) return toThePage();
     g_server.sendHeader("Content-Encoding", "gzip");
     g_server.sendHeader("Cache-Control", "no-store");
     g_server.send_P(200, "text/html", reinterpret_cast<const char *>(WebPage::kGz), WebPage::kGzLen);
@@ -586,8 +594,7 @@ void handlePage() {
 // probe among them -- is sent to the page, which the phone then opens.
 void handleNotFound() {
     if (g_hotspot) {
-        g_server.sendHeader("Location", "http://192.168.4.1/");
-        g_server.send(302, "text/plain", "");
+        toThePage();
     } else {
         g_server.send(404, "text/plain", "not found");
     }

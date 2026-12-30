@@ -25,12 +25,14 @@ struct CarState {
     uint32_t locksMs = 0;  // last heard
 
     // Doors, 0x620. Every bit of byte 5 counts as one being open, not just the
-    // four known ones: which one the boot has, if any, is not known.
+    // four known ones: which one the boot has, if any, is not known, and the
+    // guided procedure looks for it.
     bool doorsKnown = false;
     uint8_t doors = 0;
     uint32_t doorsMs = 0;       // last heard
     uint32_t doorsChangedMs = 0;
     uint8_t ignition = 0; // 0x620 byte 4, bits 0x30: accessory, ignition on
+    uint8_t body[8] = {}; // 0x620 whole, for the log
 
     bool carOnSeen = false;
     uint32_t carOnMs = 0; // last 0x0B4
@@ -44,12 +46,15 @@ struct CarState {
     uint8_t pressCount = 3;     // the car's count of presses, 0 to 3, theirs or ours
 
     static constexpr uint8_t kAllUnlocked = 0x1F;
+    static constexpr uint8_t kSideDoors = 0x3C; // FL 20, FR 10, RR 08, RL 04
 
     void onFrame(const CanFrame &frame, uint32_t nowMs);
 
     bool allLocked() const { return locksKnown && locks == 0; }
     bool allUnlocked() const { return locksKnown && locks == kAllUnlocked; }
     bool doorsClosed() const { return doorsKnown && doors == 0; }
+    bool doorsOpen() const { return doorsKnown && doors != 0; }
+    bool bootOpen() const { return doorsKnown && (doors & ~kSideDoors) != 0; }
     // Off as far as anything heard says. With the car on both are repeated
     // several times a second; the ignition's last word stands until the next.
     bool carOff(uint32_t nowMs) const;

@@ -345,7 +345,9 @@ struct Ready {
     uint8_t secret[kSecretSize];
 };
 
-void guided(World &w, bool insideOpens = true) {
+constexpr uint8_t kBoot = 0x02; // of 0x620 byte 5: a guess, as long as it is none of the side doors
+
+void guided(World &w, bool insideOpens = true, bool bootReported = true) {
     w.startEngine(Engine::Mode::Guided);
     w.car.locks = 0x1F;
     w.key.metres = 1;
@@ -369,8 +371,15 @@ void guided(World &w, bool insideOpens = true) {
     w.engine->stopRecording(w.now);
     w.key.moving = false;
     for (const auto &[place, where] : {std::pair{Place::Seat, Where::Seat}, {Place::Glovebox, Where::Glovebox}, {Place::Boot, Where::Boot}}) {
+        const bool boot = place == Place::Boot && bootReported;
+        CHECK(!w.engine->progress().bootSeen);
+        if (boot) w.car.openDoor(kBoot, w.now);
+        w.run(1);
         w.key.where = where;
-        w.run(3);
+        w.run(1);
+        if (boot) w.car.closeDoors(w.now);
+        w.run(2);
+        CHECK(w.engine->progress().bootSeen == boot);
         record(place);
         w.run(22);
         CHECK(!w.engine->recorder().active()); // stops by itself
@@ -498,7 +507,11 @@ void guidedProcedure(uint64_t seed) {
     CHECK(w.engine->pair(w.now) == Refusal::None);
     CHECK(w.until(20, [&] { return w.engine->link().ready() && !w.engine->link().pairingUnderWay(); }));
     CHECK(!w.engine->settings().autoUnlock && !w.engine->progress().verdict.complete);
+    w.ether.jammed = true;
+    CHECK(w.until(30, [&] { return w.ether.scanning(); }));
     CHECK(w.engine->forget(w.now) == Refusal::None && !w.flash.pairing.valid);
+    w.run(10);
+    CHECK(!w.ether.scanning()); // for nobody
     done(w);
 }
 
@@ -524,6 +537,21 @@ void insideDoesNotOpen(uint64_t seed) {
     w.run(1);
     CHECK(!w.engine->progress().insideOpened && w.engine->insideMissed());
     CHECK(w.engine->setSwitch(DoorAction::Lock, true) == Refusal::EarlierSteps);
+    done(w);
+}
+
+// The car says nothing of its boot: it could be locked with the key just put there.
+void bootNotReported(uint64_t seed) {
+    World w(seed, g_logs);
+    guided(w, true, false);
+    CHECK(w.engine->progress().insideOpened && w.engine->progress().verdict.lockOk);
+    CHECK(w.engine->mayUnlock() && !w.engine->mayLock());
+    CHECK(w.engine->setSwitch(DoorAction::Lock, true) == Refusal::EarlierSteps);
+    w.car.openDoor(kBoot, w.now); // it does, after all
+    w.run(1);
+    w.car.closeDoors(w.now);
+    w.run(1);
+    CHECK(w.engine->setSwitch(DoorAction::Lock, true) == Refusal::None);
     done(w);
 }
 
@@ -632,6 +660,76 @@ void forgotten(uint64_t seed, Where where) {
 }
 void forgottenOnSeat(uint64_t seed) { forgotten(seed, Where::Seat); }
 void forgottenInBoot(uint64_t seed) { forgotten(seed, Where::Boot); }
+
+// The key, in a jacket, goes into the boot, and the shopping on top of it: weaker
+// and weaker, and shaken as the boot is shut, like a key walking away.
+void loadedBoot(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    getOut(w);
+    w.walk(2.5); // round to the back
+    w.car.openDoor(kBoot, w.now);
+    w.run(2);
+    w.key.where = Where::Boot;
+    const double cover = 5 + 5 * (seed % 4), seconds = w.rng.between(5, 40);
+    for (const uint32_t t0 = w.now; w.now - t0 < seconds * 1000;) {
+        w.ether.coverDb = cover * (w.now - t0) / (seconds * 1000);
+        w.key.moving = w.now / 1000 % 5 != 0;
+        w.step();
+    }
+    w.key.moving = true;
+    w.run(0.4);
+    w.car.closeDoors(w.now);
+    w.run(w.rng.between(0.5, 5));
+    w.key.moving = false;
+    w.run(30);
+    for (int i = 0; i < 12; i++) { // the car is leant on, a lorry goes by
+        w.key.moving = true;
+        w.run(w.rng.between(0.5, 8));
+        w.key.moving = false;
+        w.run(w.rng.between(5, 200));
+    }
+    CHECK(w.count(DoorAction::Lock) == 0);
+    CHECK(w.car.locks == 0x1F);
+    done(w);
+}
+
+// Out of earshot before it could lock, and then for hours not far away: at home,
+// say, where somebody picks it up. It is not leaving the car then.
+void movedLater(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    getOut(w);
+    w.ether.jammed = true;
+    w.walk(15);
+    w.standStill(600 + seed * 60);
+    w.ether.jammed = false;
+    for (int i = 0; i < 10; i++) {
+        w.walk(w.rng.between(13, 25), 0.8);
+        w.standStill(w.rng.between(20, 200));
+    }
+    CHECK(w.started.empty());
+    CHECK(w.car.locks == 0x1F);
+    done(w);
+}
+
+// The car locks itself again while the owner stands next to it, talking.
+void locksItself(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    leave(w);
+    w.run(30);
+    w.car.relocks = true;
+    w.walk(1.2);
+    CHECK(w.until(10, [&] { return w.car.locks == 0x1F; }));
+    w.around(25);
+    CHECK(w.until(15, [&] { return w.logged("locked itself again"); }));
+    w.key.moving = true;
+    CHECK(w.until(15, [&] { return w.car.locks == 0x1F; }));
+    w.around(300); // and not for ever
+    CHECK(w.count(DoorAction::Unlock) == 3);
+    done(w);
+}
 
 // ... and somebody rocks the car the whole time: only the signal is left to
 // tell, and it does.
@@ -1053,13 +1151,13 @@ void badContact(uint64_t seed) {
     park(w);
     getOut(w);
     const uint32_t after = static_cast<uint32_t>(w.rng.between(0, 2600));
-    const uint32_t lasts[] = {20, 40, 60, 300, 1000, 2300};
+    const uint32_t lasts[] = {20, 40, 60, 300, 1000, 2300, 3400, 6000};
     const bool driverToo = seed % 5 == 0; // ... which cannot be started again either
     bool bad = false;
     w.during = [&] {
         if (!bad && !w.started.empty() && w.now - w.started[0].ms >= after) {
             bad = true;
-            w.wireBadUntilMs = w.now + lasts[seed % 6];
+            w.wireBadUntilMs = w.now + lasts[seed % 8];
             w.driverGone = driverToo;
         }
     };
@@ -1169,7 +1267,7 @@ void anything(uint64_t seed) {
     bool inside = true; // the key
     for (int i = 0; i < 40; i++) {
         const size_t before = w.started.size();
-        const bool wasInside = inside;
+        const bool wasInside = inside, armed = w.engine->decider().armed();
         switch (w.rng.next() % 14) {
         case 0:
         case 1:
@@ -1193,9 +1291,12 @@ void anything(uint64_t seed) {
             break;
         case 13: w.car.deaf = !w.car.deaf; break;
         }
-        // With the key in the car all along, it does not lock.
+        // With the key in the car all along, it does not lock, nor unlock what
+        // was not waiting to be.
         if (inside && wasInside) {
-            for (size_t k = before; k < w.started.size(); k++) CHECK(w.started[k].action != DoorAction::Lock);
+            for (size_t k = before; k < w.started.size(); k++) {
+                CHECK(w.started[k].action != DoorAction::Lock && (armed || i == 0));
+            }
         }
     }
     w.car.unplugged = false;
@@ -1212,6 +1313,7 @@ struct Scenario {
 const Scenario kScenarios[] = {
     {"guided procedure", guidedProcedure, 20},
     {"inside handle not proven", insideDoesNotOpen, 3},
+    {"boot not reported", bootNotReported, 3},
     {"pairing failures", pairingFailures, 5},
     {"arrival", arrival, 60},
     {"departure", departure, 60},
@@ -1219,6 +1321,9 @@ const Scenario kScenarios[] = {
     {"keys forgotten on the seat", forgottenOnSeat, 40},
     {"keys forgotten in the boot", forgottenInBoot, 40},
     {"keys in the boot of a rocked car", forgottenAndRocked, 40},
+    {"keys under the shopping", loadedBoot, 80},
+    {"key moved about hours later", movedLater, 20},
+    {"car that locks itself again", locksItself, 20},
     {"key asleep in the locked car", asleepInside, 48},
     {"key lying still nearby", restingNearby, 40},
     {"signal comes and goes", comesAndGoes, 40},

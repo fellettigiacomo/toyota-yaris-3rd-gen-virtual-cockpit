@@ -19,6 +19,8 @@ constexpr uint32_t kLimitMs = 15000; // for the lot
 constexpr uint8_t kMaxWakes = 4;
 constexpr uint8_t kMaxPresses = 4; // every value the car's count of presses has
 constexpr uint8_t kMaxReleases = 6;
+constexpr uint8_t kMaxAgain = 3;
+constexpr uint32_t kAgainMs = 10000; // without having heard anything meanwhile
 
 CanFrame remoteFrame(uint8_t button, uint8_t count) {
     return {kIdRemote, 8, {0x18, 0x80, 0x53, button, 0x00, static_cast<uint8_t>(0x02 | count << 3), 0x00, 0x00}};
@@ -33,7 +35,7 @@ bool DoorCommand::start(DoorAction action, const CarState &car, uint32_t nowMs) 
     m_action = action;
     m_result = m_ending = DoorResult::None;
     m_abort = m_answered = m_joined = m_releaseLost = false;
-    m_attempts = m_presses = 0;
+    m_attempts = m_presses = m_againLeft = 0;
     m_remoteBefore = car.remotePresses;
     m_startMs = nowMs;
     m_tookMs = 0;
@@ -43,17 +45,31 @@ bool DoorCommand::start(DoorAction action, const CarState &car, uint32_t nowMs) 
 
 void DoorCommand::startRelease(uint8_t count, uint32_t nowMs) {
     if (busy()) return;
+    m_count = count;
+    m_againLeft = kMaxAgain;
+    beginRelease(nowMs);
+}
+
+bool DoorCommand::releaseAgain(uint32_t nowMs) {
+    if (busy() || !m_releaseLost || !m_againLeft) return false;
+    if (!m_heard && nowMs - m_lostMs < kAgainMs) return false;
+    m_againLeft--;
+    beginRelease(nowMs);
+    return true;
+}
+
+void DoorCommand::beginRelease(uint32_t nowMs) {
     m_action = DoorAction::None;
     m_result = DoorResult::None;
     m_ending = DoorResult::Aborted;
     m_abort = m_releaseLost = false;
     m_attempts = m_presses = 0;
-    m_count = count;
     m_startMs = nowMs;
     to(Step::ReleaseAck, nowMs, 0); // over at once: sent on the next tick
 }
 
 void DoorCommand::onFrame(const CanFrame &frame) {
+    m_heard = true;
     if (frame.id != kIdWakeReply || frame.length < 4 || frame.data[0] != kWake.data[0]) return;
     if (m_step != Step::WakeAck && m_step != Step::WakeReply) return;
     // 70: here is the list. 7F 30: refused, but awake all the same.
@@ -104,6 +120,7 @@ void DoorCommand::sendWake(CanPort &port, uint32_t nowMs) {
 void DoorCommand::sendPress(CanPort &port, CarState &car, uint32_t nowMs) {
     m_count = car.pressCount = (car.pressCount + 1) & 3;
     m_presses++;
+    m_againLeft = kMaxAgain;
     m_pressMs = nowMs;
     port.releaseOwed(true, m_count); // before the press, not after
     if (!port.send(remoteFrame(m_action == DoorAction::Lock ? 0x02 : 0x04, m_count))) {
@@ -225,11 +242,13 @@ void DoorCommand::tick(CanPort &port, CarState &car, bool acked, bool busOff, ui
         } else if (over(nowMs)) { // not sooner after a bus-off: a bad contact needs time to pass
             if (!port.transmit(true)) {
                 // The driver is gone. Still owed, it goes out after the restart.
-                m_stuck = true;
+                if (++m_attempts > kMaxReleases) m_stuck = true;
+                to(Step::ReleaseAck, nowMs, kAckMs);
             } else if (m_attempts >= kMaxReleases) {
-                // Three seconds with nobody on the bus to hear it: nobody is
-                // holding the press either.
+                // Three seconds, and nobody on the bus hears it: later, if at all.
                 m_releaseLost = true;
+                m_heard = false;
+                m_lostMs = nowMs;
                 port.releaseOwed(false, 0);
                 finish(port, m_ending == DoorResult::None ? DoorResult::NoBus : m_ending, nowMs);
             } else {

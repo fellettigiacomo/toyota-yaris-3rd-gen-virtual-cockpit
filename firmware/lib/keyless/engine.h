@@ -29,6 +29,7 @@ struct Progress {
     bool unlockWorked = false;
     bool lockWorked = false;
     bool insideOpened = false;
+    bool bootSeen = false; // the car reports an open boot, so it is not locked with one just loaded
 };
 
 // The CAN sequence as the engine sees it.
@@ -40,6 +41,7 @@ struct DoorStatus {
     uint8_t presses = 0;
     uint32_t tookMs = 0;
     bool releaseLost = false;
+    uint32_t lateReleases = 0; // acknowledged after all, since start-up
 };
 
 class EngineHost {
@@ -165,12 +167,14 @@ private:
     bool m_sent = false;
     bool m_pendingManual = false;
     uint32_t m_doorsFinished = 0;
+    uint32_t m_lateReleases = 0;
     bool m_doorKnown = false;
     Manual m_manual = Manual::None;
     DoorAction m_manualAction = DoorAction::None;
     DoorResult m_manualResult = DoorResult::None;
     bool m_insideWait = false;
     bool m_insideMissed = false;
+    int m_bodyFrames = 0; // logged so far
     bool m_insideClosed = false;
     uint32_t m_insideMs = 0;
     uint32_t m_lockedMs = 0; // last known not to be all unlocked, while waiting for that

@@ -15,7 +15,7 @@ to do about it is the cockpit's business
    A drive called `XIAO-SENSE` appears.
 3. Copy the file onto it. The drive goes away by itself, which some computers complain
    about, and the light goes green for three seconds. To pair it, press the reset button
-   once more: a start after a copy takes no pairing.
+   once more.
 
 The same again for an update: the pairing stays. The rest, pairing included, is on the
 cockpit's [maintenance page](../README.md#maintenance-and-updates), card *Key*.

@@ -52,6 +52,7 @@ SemaphoreHandle_t g_mutex = nullptr;
 TaskHandle_t g_task = nullptr;
 std::atomic<bool> g_stop{false};
 std::atomic<bool> g_failed{false};
+std::atomic<bool> g_canStuck{false}; // the driver, see canStuck()
 std::atomic<bool> g_tooLong{false}; // the stay
 uint32_t g_startMs = 0;
 uint32_t g_heapBefore = 0, g_heapAfter = 0;
@@ -117,6 +118,12 @@ void task(void *) {
     while (!g_stop) {
         g_radio.wait(KEYLESS_TICK_MS);
         const uint32_t now = millis();
+        if (g_canStuck) {
+            saveGuardIf(g_kept.guard.failed()); // or it could go on restarting for ever
+            log(LogType::Strike, g_kept.guard.strikes, 1);
+            KeylessStore::flushLog();
+            esp_restart();
+        }
         CarState car;
         DoorStatus door;
         KeylessCan::read(car, door);
@@ -221,10 +228,10 @@ void startSearch() {
     esp_task_wdt_add(nullptr);
 }
 
+// Called with little stack left: the keyless task writes it down and restarts.
 void canStuck() {
-    saveGuardIf(g_kept.guard.failed());
-    log(LogType::Strike, g_kept.guard.strikes);
-    KeylessStore::flushLog();
+    g_canStuck = true;
+    for (const uint32_t t0 = millis(); millis() - t0 < 2000;) delay(10);
     esp_restart();
 }
 
@@ -266,7 +273,7 @@ const char *setupRefused() {
 #ifdef DEMO_FAKE_DATA
     return "This is the demo build: it has no car to lock.";
 #else
-    if (g_kept.guard.cutOff()) return "Bluetooth failed twice and is switched off. Switch it back on first, with the button above.";
+    if (g_kept.guard.cutOff()) return "It failed twice and is switched off. Switch it back on first, with the button above.";
     return nullptr;
 #endif
 }

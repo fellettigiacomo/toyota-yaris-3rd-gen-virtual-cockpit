@@ -176,8 +176,8 @@ void addStatus(Text &t, const Engine &e, uint32_t now) {
 
     t.add(",\"command\":{\"state\":\"%s\",\"action\":\"%s\",\"done\":%s,\"result\":\"%s\"}", manualId(e.manual()),
           name(e.manualAction()), yes(e.manualResult() == DoorResult::Done), resultText(e));
-    t.add(",\"worked\":{\"unlock\":%s,\"lock\":%s,\"inside\":%s},\"waitingInside\":%s,\"insideMissed\":%s", yes(e.progress().unlockWorked),
-          yes(e.progress().lockWorked), yes(e.progress().insideOpened), yes(e.waitingInside()),
+    t.add(",\"worked\":{\"unlock\":%s,\"lock\":%s,\"inside\":%s,\"boot\":%s},\"waitingInside\":%s,\"insideMissed\":%s", yes(e.progress().unlockWorked),
+          yes(e.progress().lockWorked), yes(e.progress().insideOpened), yes(e.progress().bootSeen), yes(e.waitingInside()),
           yes(e.insideMissed()));
     t.add(",\"switches\":{\"unlock\":%s,\"lock\":%s,\"mayUnlock\":%s,\"mayLock\":%s}", yes(e.settings().autoUnlock),
           yes(e.settings().autoLock), yes(e.mayUnlock()), yes(e.mayLock()));
@@ -358,8 +358,8 @@ void addHeader(Text &t) {
         const Verdict &v = e.progress().verdict;
         t.add("verdict: complete %d, unlock %d, lock %d, near %d, far %d, base %d, away %d\n", v.complete, v.unlockOk,
               v.lockOk, v.nearDbm, v.farDbm, v.baseDbm, v.awayDbm);
-        t.add("worked: unlock %d, lock %d, from the inside %d\n", e.progress().unlockWorked, e.progress().lockWorked,
-              e.progress().insideOpened);
+        t.add("worked: unlock %d, lock %d, from the inside %d; boot reported %d\n", e.progress().unlockWorked,
+              e.progress().lockWorked, e.progress().insideOpened, e.progress().bootSeen);
         t.add("switches: unlock %d, lock %d\nsettings:", e.settings().autoUnlock, e.settings().autoLock);
         for (const SettingInfo &s : kSettings) t.add(" %s=%d", s.key, e.settings().*s.field);
         t.add("\n\n");

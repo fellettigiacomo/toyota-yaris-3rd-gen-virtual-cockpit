@@ -42,7 +42,8 @@ struct Verdict {
 Verdict judge(const PlaceStats (&places)[kPlaces]);
 
 // Never closer than this to the weakest the key gets at the car.
-constexpr int kFarBelowBase = 4;
+constexpr int kFarBelowBase = 6;
+constexpr int kNearAboveAway = 6; // ... and `near` above `away`
 
 class Recorder {
 public:

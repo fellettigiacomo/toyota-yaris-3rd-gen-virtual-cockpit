@@ -136,8 +136,11 @@ void tick(uint32_t alerts) {
         const DoorAction action = g_requested;
         g_requested = DoorAction::None;
         portEXIT_CRITICAL(&g_lock);
-        if (action == DoorAction::None) return;
-        g_command.start(action, g_car, now);
+        if (action != DoorAction::None) {
+            g_command.start(action, g_car, now);
+        } else if (!g_command.releaseAgain(now)) {
+            return;
+        }
     }
     // It changes the car's press count, on a copy: the lock is not for the
     // time it takes to restart the CAN driver.
@@ -146,7 +149,9 @@ void tick(uint32_t alerts) {
     portENTER_CRITICAL(&g_lock);
     g_car.pressCount = car.pressCount;
     g_count = kCountMagic | car.pressCount;
-    if (!g_command.busy()) {
+    if (!g_command.busy() && g_command.action() == DoorAction::None) {
+        if (!g_command.releaseLost()) g_status.lateReleases++;
+    } else if (!g_command.busy()) {
         g_status.busy = false;
         g_status.finished++;
         g_status.action = g_command.action();

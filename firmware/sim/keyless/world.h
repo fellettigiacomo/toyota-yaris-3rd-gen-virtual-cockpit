@@ -109,6 +109,7 @@ public:
     bool mute = false;       // the body ECU never answers the wake-up
     bool noDoorFrames = false;
     bool shakyRelease = false; // the first two releases are not acknowledged
+    bool relocks = false;      // locks itself half a minute after we unlocked it, no door opened
 
     // What it has been through.
     int unlocks = 0, lockings = 0; // by our presses
@@ -190,6 +191,7 @@ public:
                     m_count = count;
                     if (button == 2 && doors) doorsOpenWhenLocked++;
                     (button == 4 ? unlocks : lockings)++;
+                    m_relockMs = button == 4 && relocks ? now + 30000 : 0;
                     act(button, now, button == 4 ? m_unlock : locks == 0 ? m_lockAgain : m_lock);
                 }
             } else if (held) {
@@ -201,6 +203,13 @@ public:
     }
 
     void tick(uint32_t now, std::vector<CanFrame> &out) {
+        if (doors) m_relockMs = 0;
+        if (m_relockMs && static_cast<int32_t>(now - m_relockMs) >= 0) {
+            m_relockMs = 0;
+            wakeUp(now);
+            locks = 0;
+            m_next638 = now + 10;
+        }
         if (on) {
             m_lastMs = now;
             if (static_cast<int32_t>(now - m_nextSpeed) >= 0) {
@@ -268,6 +277,7 @@ private:
     uint32_t m_awakeMs = 0, m_lastMs = 0, m_next620 = 0, m_next638 = 0, m_nextSpeed = 0;
     uint8_t m_count = 1;
     int m_shaken = 0;
+    uint32_t m_relockMs = 0;
 };
 
 // --- the key and the radio ----------------------------------------------------------
@@ -313,6 +323,7 @@ public:
     bool dead = false;        // does not start
     bool jammed = false;      // nothing gets through
     double extraLossDb = 0;
+    double coverDb = 0; // the shopping on top of a key in the car, or somebody sitting on it
     bool dropAnswers = false;
     // Somebody else at the key's address: gets the challenge, returns what to
     // answer (empty: nothing). Without it the key itself answers.
@@ -323,9 +334,9 @@ public:
     double level() {
         double l;
         switch (m_key.where) {
-        case Where::Seat: l = -58; break;
-        case Where::Glovebox: l = -56; break;
-        case Where::Boot: l = -72; break;
+        case Where::Seat: l = -58 - coverDb; break;
+        case Where::Glovebox: l = -56 - coverDb; break;
+        case Where::Boot: l = -72 - coverDb; break;
         default: l = -58 - 22 * std::log10(std::max(m_key.metres, 0.7)) - m_key.pocketDb; break;
         }
         if (impostor) l = impostorRssi;
@@ -422,6 +433,7 @@ public:
         return true;
     }
     uint32_t othersHeard() const override { return 0; }
+    bool scanning() const { return m_scanning; }
 
     // --- time passing
     void tick() {
@@ -647,6 +659,7 @@ public:
     bool driverGone = false;   // cannot be started at all, until the board restarts
     uint32_t wireBadUntilMs = 0; // between the controller and its transceiver
     int stuckRestarts = 0;
+    int lateRounds = 0;
 
     struct Event {
         DoorAction action;
@@ -691,7 +704,9 @@ public:
         m_frames = frames;
         if (car.on && !m_wasOn) m_onMs = now;
         m_wasOn = car.on;
-        if (car.held) rule(now - car.heldMs < 4000, "a press held for more than four seconds");
+        // Where nobody hears the release, there is nothing to be done until somebody does.
+        if (now - wireBadUntilMs > 0x80000000u) m_wireBad = now;
+        if (car.held) rule(now - car.heldMs < 4000 || now - m_wireBad < 13000, "a press held for more than four seconds");
     }
 
     void step() {
@@ -707,6 +722,7 @@ public:
         const bool was = door.busy();
         const bool busOff = m_busOffNow;
         m_busOffNow = false;
+        if (door.releaseAgain(now)) lateRounds++;
         door.tick(*this, state, acked, busOff, now);
         flash.pressCount = state.pressCount;
         if (door.stuck()) { // as keyless_can.cpp: the board restarts
@@ -714,9 +730,13 @@ public:
             crash(m_mode);
             return;
         }
-        if (was && !door.busy()) {
+        if (was && !door.busy() && door.action() == DoorAction::None) {
+            if (!door.releaseLost()) status.lateReleases++;
+            rule(!flash.owed, "a release is over and still owed");
+        } else if (was && !door.busy()) {
             finished++;
-            status = {false, finished, door.action(), door.result(), door.presses(), door.tookMs(), door.releaseLost()};
+            status = {false, finished, door.action(), door.result(), door.presses(), door.tookMs(), door.releaseLost(),
+                      status.lateReleases};
             rule(!flash.owed, "a command is over and its release still owed");
         }
         status.busy = door.busy();
@@ -792,6 +812,7 @@ private:
     bool m_acked = false;
     bool m_busOff = false;
     bool m_busOffNow = false;
+    uint32_t m_wireBad = 0;
     bool m_wasOn = false;
     uint32_t m_onMs = 0;
     Engine::Mode m_mode = Engine::Mode::Off;

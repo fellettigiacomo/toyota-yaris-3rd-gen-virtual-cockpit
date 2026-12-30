@@ -865,13 +865,15 @@ const PLACES = [
     <li>Walk round the car, one step away from it, the back included. One or two rounds, no hurry.</li>
     <li>Back at the driver's door, tap Stop. It stops by itself after a minute.</li></ol>` },
   { id: 'seat', name: 'Inside: on the seat', text: `
-    <ol><li>Lay the key on the front passenger seat. Get out, close all the doors, and stay next to the car.</li>
+    <ol><li>Lay the key on the front passenger seat, under your jacket or bag: covered up it sounds weaker, and that is what
+      counts. Get out, close all the doors, and stay next to the car.</li>
     <li>Tap Start and wait: it stops by itself after 20 seconds.</li></ol>` },
   { id: 'glovebox', name: 'Inside: in the glovebox', text: `
     <ol><li>Put the key in the glovebox and shut it. Get out and close all the doors.</li>
     <li>Tap Start and wait 20 seconds.</li></ol>` },
   { id: 'boot', name: 'Inside: in the boot', text: `
-    <ol><li>Put the key in the boot (the luggage space, where the shopping goes) and close it. Your original keys stay on you.</li>
+    <ol><li>Open the boot (the luggage space, where the shopping goes) and put the key where it could be forgotten one day: in the
+      jacket or bag you carry it in, with something on top. Your original keys stay on you. Shut the boot.</li>
     <li>Tap Start and wait 20 seconds. Then take the key out again.</li></ol>` },
   { id: 'away', name: 'Walking away and back', text: `
     <ol><li>Put the key back in its pocket, and this phone in another. Doors closed.</li>
@@ -999,7 +1001,8 @@ function renderSwitches(box) {
       why = 'Not possible: near and far look too much alike in step 2.';
     } else {
       why = box === 'kAuto' ? 'Not finished yet: tap “Open the set-up again” below and go on from where you were.'
-        : lock && key.worked.unlock && key.worked.lock ? 'Not possible yet: the inside handle has not been tried in step 3.'
+        : lock && key.worked.unlock && key.worked.lock && !key.worked.inside ? 'Not possible yet: the inside handle has not been tried in step 3.'
+          : lock && key.worked.inside && !key.worked.boot ? 'Not possible yet: the car has not reported its boot open. Open the boot now, wait two seconds and shut it.'
           : 'Finish the steps before this one first.';
     }
     b.previousElementSibling.querySelector('span').textContent = why;
@@ -1110,15 +1113,20 @@ function renderSetup() {
 
   // 2
   const v = key.verdict;
-  head('s2', v && !v.lock ? 'bad' : state(2), v ? (v.lock ? 'Near and far are easy to tell apart'
+  const noBoot = v && v.lock && v.unlock && !key.worked.boot;
+  head('s2', v && !v.lock || noBoot ? 'bad' : state(2), v ? (noBoot ? 'Open and shut the boot once more' : v.lock ? 'Near and far are easy to tell apart'
     : v.unlock ? 'Too little difference to lock by itself' : 'Not enough difference: measure again')
     : mayOpen(2) ? recorded() + ' of ' + PLACES.length + ' measured' : '');
   renderPlaces();
   show('kVerdict', !!v);
   if (v) {
-    $('kVerdict').className = 'box ' + (v.lock && v.unlock ? 'green' : 'amber');
+    $('kVerdict').className = 'box ' + (v.lock && v.unlock && !noBoot ? 'green' : 'amber');
     const gap = v.base - v.away;
-    setHtml($('kVerdict'), v.lock && v.unlock
+    setHtml($('kVerdict'), noBoot
+      ? `<b>The margin is enough, but the car has not reported its boot open.</b> Open the boot now, wait two seconds, and shut it: this
+         box should turn green. The car must not lock while you are loading it, with the key under the shopping. If the box stays like this,
+         automatic locking stays off and the rest works: go on with step 3, and send the diagnostics (below).`
+      : v.lock && v.unlock
       ? `<b>The margin is enough.</b> At the car, or left inside it, the key is never weaker than ${v.base} dBm; 15 m away it is
          down to ${v.away}. It unlocks from ${v.near} and locks below ${v.far}.`
       : v.unlock
@@ -1183,7 +1191,9 @@ function tryText(on, first) {
     ? '<b>The car does NOT unlock by itself</b>: use your original key for that.'
     : '<b>The car does NOT lock by itself: always lock it with your original key.</b>')
     + '<ol style="margin:8px 0;padding-left:20px">' + list.map((s) => '<li>' + s + '</li>').join('') + '</ol>'
-    + (on.lock ? 'Make sure each time that you hear it lock: without that, lock it with your original key. ' : '')
+    + (on.lock ? '<b>Make sure each time that you hear it lock</b>: without that, lock it with your original key. It does not lock, for one, if '
+      + 'somebody shuts the last door when you are already some steps away. ' : '')
+    + 'Do not leave this key in the car with somebody: moved about in there, it can make the car lock or unlock. '
     + 'Keep the original keys on you. If a button of theirs does nothing at the first press, press it again.';
 }
 

@@ -101,7 +101,9 @@ size_t formatRecord(const LogRecord &r, char *out, size_t size) {
         break;
     case LogType::SearchStarted: t.add("search started, Bluetooth up in %u ms", d[0] * 10u); break;
     case LogType::SearchStopped: t.add("search stopped: %s", stopName(d[0])); break;
-    case LogType::Strike: t.add("Bluetooth took the board down, or did not start: strike %u", d[0]); break;
+    case LogType::Strike:
+        t.add("%s: strike %u", d[1] ? "the CAN driver got stuck" : "Bluetooth took the board down, or did not start", d[0]);
+        break;
     case LogType::RadioFailed: t.add("Bluetooth failed (%d)", static_cast<int16_t>(word(0))); break;
     case LogType::Linked: t.add("key connected"); break;
     case LogType::Unlinked: t.add("key disconnected (%d)", static_cast<int16_t>(word(0))); break;
@@ -126,6 +128,12 @@ size_t formatRecord(const LogRecord &r, char *out, size_t size) {
         t.add("%s%s: %s (presses %u, %u.%u s)", action(0), d[4] ? " by hand" : "",
               name(static_cast<DoorResult>(d[1])), d[2], d[3] / 10u, d[3] % 10u);
         break;
+    case LogType::BodyFrame:
+        t.add("0x620 = %02x %02x %02x %02x %02x %02x %02x %02x", d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
+        break;
+    case LogType::BootSeen: t.add("the car reports its boot: 0x620 byte 5 = %02x", d[0]); break;
+    case LogType::ReleaseLate: t.add("the release has got through after all"); break;
+    case LogType::Relocked: t.add("the car has locked itself again%s", d[0] ? ": may be unlocked once more" : ""); break;
     case LogType::Limited: t.add("too many commands in ten minutes: waiting"); break;
     case LogType::ReleaseLost: t.add("nobody acknowledged the release"); break;
     case LogType::ReleaseRecovered: t.add("the board had restarted with a press held: released"); break;
