@@ -877,7 +877,8 @@ const PLACES = [
     <ol><li>Put the key in the glovebox and shut it. Get out and close all the doors.</li>
     <li>Tap Start and wait 20 seconds.</li></ol>` },
   { id: 'boot', name: 'Inside: in the boot', text: `
-    <ol><li>Open the boot (the luggage space, where the shopping goes) and put the key where it could be forgotten one day: in the
+    <ol><li>With the key on you, shut all the doors and count to ten, touching nothing: the car should be asleep.</li>
+    <li>Open the boot (the luggage space, where the shopping goes) and put the key where it could be forgotten one day: in the
       jacket or bag you carry it in, with something on top. Your original keys stay on you. Shut the boot.</li>
     <li>Tap Start and wait 20 seconds. Then take the key out again. If the key never connects from in there, cover it less; if
       that does not help, download the diagnostics (below) and send them.</li></ol>` },
@@ -915,7 +916,7 @@ const SETTINGS = { // name, unit, what it does
   near: ['Unlocks from', 'dBm', 'the signal at which the key counts as being at the car'],
   far: ['Locks below', 'dBm', 'the signal at which the key counts as gone'],
   nearMs: ['Near for', 'ms', 'this long, before unlocking'],
-  farMs: ['Far for', 'ms', 'this long, before locking'],
+  farMs: ['Far for', 'ms', 'this long, before locking; twice as long after the boot has been open, or the key has lain still'],
   lostS: ['Silence', 's', 'not heard for this long after its signal had faded: it counts as gone, and may unlock on its return. Silence never locks'],
   closedS: ['Doors closed for', 's', 'this long, before locking'],
   scanOnMs: ['Listens for', 'ms', 'at each search: more finds the key sooner'],
@@ -1009,7 +1010,7 @@ function renderSwitches(box) {
       why = box === 'kAuto' && lock && key.worked.inside && !key.worked.boot ? 'Not possible: the car has not reported its boot open. The rest is done.'
         : box === 'kAuto' ? 'Not finished yet: tap “Open the set-up again” below and go on from where you were.'
         : lock && key.worked.unlock && key.worked.lock && !key.worked.inside ? 'Not possible yet: the inside handle has not been tried in step 3.'
-          : lock && key.worked.inside && !key.worked.boot ? 'Not possible yet: the car has not reported its boot open. Open the boot now, wait two seconds and shut it.'
+          : lock && key.worked.inside && !key.worked.boot ? 'Not possible yet: the car has not reported its boot open. The box at the end of step 2 says what to do.'
           : 'Finish the steps before this one first.';
     }
     b.previousElementSibling.querySelector('span').textContent = why;
@@ -1130,9 +1131,12 @@ function renderSetup() {
   if (v) {
     $('kVerdict').className = 'box ' + (v.lock && v.unlock && !noBoot ? 'green' : 'amber');
     setHtml($('kVerdict'), noBoot
-      ? `<b>The margin is enough, but the car has not reported its boot open.</b> Open the boot now, wait two seconds, and shut it: this
-         box should turn green. The car must not lock while you are loading it, with the key under the shopping. If the box stays like this,
-         automatic locking stays off and the rest works: go on with step 3, and send the diagnostics (below).`
+      ? `<b>The margin is enough, but the car has not yet reported its boot open.</b> It has to, even when it was asleep: it must not lock
+         while you are loading it, with the key under the shopping. Shut everything and leave the car alone.
+         <p style="margin:8px 0">${key.bootReady ? '<b style="color:var(--green)">Now open the boot</b>, wait two seconds, and shut it.'
+           : '<b>Wait…</b> The car is still awake: up to two minutes.'}</p>
+         This box should then turn green. If it does not, twice over, automatic locking stays off and the rest works: go on with step 3,
+         and send the diagnostics (below).`
       : v.lock && v.unlock
       ? `<b>The margin is enough.</b> At the car, or left inside it, the key is hardly ever weaker than ${v.base} dBm; 15 m away it is
          down to ${v.away}. It unlocks from ${v.near} and locks below ${v.far}.`

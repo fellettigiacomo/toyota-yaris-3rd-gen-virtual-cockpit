@@ -345,6 +345,105 @@ struct Ready {
     uint8_t secret[kSecretSize];
 };
 
+// The rules one by one, without radio and chance: near is -65 dBm or more, far
+// less than -85, for three seconds.
+struct Rules {
+    Decider d;
+    CarState car;
+    Settings s;
+    uint32_t now = 100000;
+
+    Rules() {
+        s.autoLock = s.autoUnlock = 1;
+        d.begin(now);
+        frame(kIdLocks, 2, 0x1F);
+        doors(0);
+    }
+    void frame(uint16_t id, int byte, uint8_t value) {
+        CanFrame f{id, 8, {}};
+        f.data[byte] = value;
+        car.onFrame(f, now);
+    }
+    void doors(uint8_t bits) { frame(kIdDoors, 5, bits); }
+    void locked(bool yes) { frame(kIdLocks, 2, yes ? 0 : 0x1F); }
+    // Heard this strong for so long, moving or not. What it wanted first, and when.
+    DoorAction hears(int8_t rssi, double seconds, uint8_t motion = 0xFF, bool resting = false) {
+        const uint32_t start = now;
+        DoorAction wanted = DoorAction::None;
+        for (; now - start < seconds * 1000; now += 300) {
+            d.onSample({now, rssi, motion, resting}, s);
+            const DoorAction a = d.next(now, car, s);
+            if (a != DoorAction::None && wanted == DoorAction::None) wanted = a, afterMs = now - start;
+        }
+        return wanted;
+    }
+    uint32_t afterMs = 0;
+};
+
+void testRules() {
+    { // out, the door shut, and away
+        Rules r;
+        r.doors(0x20);
+        CHECK(r.hears(-55, 3) == DoorAction::None);
+        r.doors(0);
+        CHECK(r.hears(-55, 3) == DoorAction::None);
+        CHECK(r.hears(-95, 10) == DoorAction::Lock && r.afterMs >= 3000 && r.afterMs < 5000);
+    }
+    { // away before the door was shut
+        Rules r;
+        r.doors(0x20);
+        r.hears(-55, 3);
+        r.hears(-95, 1);
+        r.doors(0);
+        CHECK(r.hears(-95, 30) == DoorAction::None);
+    }
+    { // what was heard with the boot open says nothing of the key once it is shut
+        Rules r;
+        r.doors(0x02);
+        r.hears(-55, 3);
+        r.doors(0);
+        CHECK(r.hears(-95, 30) == DoorAction::None);
+    }
+    { // seen at the car after that: gone, but for twice as long
+        Rules r;
+        r.doors(0x02);
+        r.hears(-55, 3);
+        r.doors(0);
+        r.hears(-55, 3);
+        CHECK(r.hears(-95, 15) == DoorAction::Lock && r.afterMs >= 6000 && r.afterMs < 8000);
+    }
+    { // the same after having lain still
+        Rules r;
+        r.hears(-55, 3);
+        r.hears(-55, 1, 0, true);
+        CHECK(r.hears(-95, 30) == DoorAction::None); // not seen at the car since
+        r.hears(-55, 3);
+        CHECK(r.hears(-95, 15) == DoorAction::Lock && r.afterMs >= 6000);
+    }
+    { // not moving, it has not gone anywhere
+        Rules r;
+        r.hears(-55, 3);
+        CHECK(r.hears(-95, 30, 0) == DoorAction::None && !r.d.armed());
+    }
+    { // after the original remote two seconds in the shade are not away: four are
+        Rules r;
+        r.hears(-55, 3);
+        r.d.onRemoteUsed();
+        r.locked(true);
+        r.hears(-95, 3.6);
+        CHECK(!r.d.armed() && r.hears(-55, 10) == DoorAction::None);
+        r.hears(-95, 6);
+        CHECK(r.d.armed() && r.hears(-55, 10) == DoorAction::Unlock);
+    }
+    { // ... with no remote, two will do
+        Rules r;
+        r.hears(-55, 3);
+        r.locked(true);
+        r.hears(-95, 3.6);
+        CHECK(r.d.armed());
+    }
+}
+
 constexpr uint8_t kBoot = 0x02; // of 0x620 byte 5: a guess, as long as it is none of the side doors
 
 void guided(World &w, bool insideOpens = true, bool bootReported = true) {
@@ -372,6 +471,7 @@ void guided(World &w, bool insideOpens = true, bool bootReported = true) {
     w.key.moving = false;
     for (const auto &[place, where] : {std::pair{Place::Seat, Where::Seat}, {Place::Glovebox, Where::Glovebox}, {Place::Boot, Where::Boot}}) {
         const bool boot = place == Place::Boot && bootReported;
+        if (boot) w.run(10);
         CHECK(!w.engine->progress().bootSeen);
         if (boot) w.car.openDoor(kBoot, w.now);
         w.run(1);
@@ -547,8 +647,14 @@ void bootNotReported(uint64_t seed) {
     CHECK(w.engine->progress().insideOpened && w.engine->progress().verdict.lockOk);
     CHECK(w.engine->mayUnlock() && !w.engine->mayLock());
     CHECK(w.engine->setSwitch(DoorAction::Lock, true) == Refusal::EarlierSteps);
-    w.car.openDoor(kBoot, w.now); // it does, after all
+    w.car.openDoor(kBoot, w.now); // it does, after all; awake, that proves little
     w.run(1);
+    w.car.closeDoors(w.now);
+    w.run(1);
+    CHECK(!w.engine->mayLock() && !w.engine->bootReady());
+    CHECK(w.until(20, [&] { return w.engine->bootReady(); }));
+    w.car.openDoor(kBoot, w.now);
+    w.run(2);
     w.car.closeDoors(w.now);
     w.run(1);
     CHECK(w.engine->setSwitch(DoorAction::Lock, true) == Refusal::None);
@@ -672,14 +778,18 @@ void loadedBoot(uint64_t seed) {
     w.run(2);
     w.key.where = Where::Boot;
     const double cover = 5 + 5 * (seed % 4), seconds = w.rng.between(5, 40);
+    const bool last = seed % 8 >= 4; // a heavy bag, just before it is shut
+    w.ether.lidDb = 10;              // more gets out with the lid open
     for (const uint32_t t0 = w.now; w.now - t0 < seconds * 1000;) {
-        w.ether.coverDb = cover * (w.now - t0) / (seconds * 1000);
+        w.ether.coverDb = last ? 0 : cover * (w.now - t0) / (seconds * 1000);
         w.key.moving = w.now / 1000 % 5 != 0;
         w.step();
     }
+    w.ether.coverDb = cover;
     w.key.moving = true;
-    w.run(0.4);
+    w.run(w.rng.between(0.3, 1.5));
     w.car.closeDoors(w.now);
+    w.ether.lidDb = 0;
     w.run(w.rng.between(0.5, 5));
     w.key.moving = false;
     w.run(30);
@@ -710,6 +820,49 @@ void movedLater(uint64_t seed) {
     }
     CHECK(w.started.empty());
     CHECK(w.car.locks == 0x1F);
+    done(w);
+}
+
+// Locked with the original remote, and the owner stands about for a while, now
+// and then with the whole body between key and car.
+void remoteAndStays(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    getOut(w);
+    w.car.remote(2, w.now);
+    w.run(2);
+    w.key.moving = true;
+    for (int i = 0; i < 25; i++) {
+        w.key.metres = w.rng.between(0.8, 2);
+        w.key.pocketDb = w.rng.between(0, 6);
+        w.run(w.rng.between(2, 8));
+        w.key.pocketDb = 25;
+        w.run(w.rng.between(0.5, 2));
+    }
+    CHECK(w.started.empty() && w.car.locks == 0);
+    done(w);
+}
+
+// Locked again by somebody inside, soon after we have unlocked it; or it locked
+// itself, with the key put down close by and picked up much later.
+void lockedBySomebody(uint64_t seed) {
+    World w(seed, g_logs);
+    park(w);
+    leave(w);
+    w.run(30);
+    const bool itself = seed & 1;
+    w.car.relocks = itself;
+    w.walk(1.2);
+    CHECK(w.until(10, [&] { return w.car.locks == 0x1F; }));
+    if (itself) {
+        w.standStill(1000);
+        CHECK(w.logged("locked itself again"));
+    } else {
+        w.run(10);
+        w.car.lockInside(w.now);
+    }
+    w.around(60);
+    CHECK(w.count(DoorAction::Unlock) == 1 && w.car.locks == 0);
     done(w);
 }
 
@@ -1324,6 +1477,8 @@ const Scenario kScenarios[] = {
     {"keys under the shopping", loadedBoot, 80},
     {"key moved about hours later", movedLater, 20},
     {"car that locks itself again", locksItself, 20},
+    {"car locked again by somebody", lockedBySomebody, 20},
+    {"locked by remote, and staying", remoteAndStays, 40},
     {"key asleep in the locked car", asleepInside, 48},
     {"key lying still nearby", restingNearby, 40},
     {"signal comes and goes", comesAndGoes, 40},
@@ -1370,6 +1525,7 @@ int main(int argc, char **argv) {
         testSettingsAndLog();
         testSurvey();
         testBoot();
+        testRules();
         printf("pieces: %d checks\n", g_checks);
     }
     for (const Scenario &s : kScenarios) {

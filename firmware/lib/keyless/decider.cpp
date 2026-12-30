@@ -23,7 +23,7 @@ void Decider::begin(uint32_t nowMs) {
 
 void Decider::away() {
     m_armed = true;
-    m_remote = false;
+    m_remote = m_again = false;
     m_unlockFailures = 0;
     m_reopened = 0;
 }
@@ -38,15 +38,18 @@ void Decider::notHere() {
 // unlocked them, if nobody opens a door. The owner is still there, talking to
 // somebody: up to twice it is unlocked once more.
 void Decider::watchRelock(uint32_t nowMs, const CarState &car) {
+    if (m_again && (car.doorsOpen() || nowMs - m_againMs >= kReopenMs)) m_again = m_armed = false;
     if (!m_unlocked) return;
     if (car.doorsOpen() || nowMs - m_unlockedMs >= kRelockMs) {
         m_unlocked = false;
     } else if (car.allLocked() && static_cast<int32_t>(car.locksMs - m_unlockedMs) > 0) {
         m_unlocked = false;
+        if (nowMs - m_unlockedMs < kRelockMinMs) return;
         m_relocked = true;
         if (m_reopened < kMaxReopen) {
             m_reopened++;
-            m_armed = true;
+            m_armed = m_again = true;
+            m_againMs = nowMs;
         }
     }
 }
@@ -86,13 +89,13 @@ void Decider::onSample(const Sample &s, const Settings &settings) {
 
     if (gone && !m_farRun) m_farMs = s.ms;
     m_farRun = gone;
-    if (gone && s.ms - m_farMs >= kAwayMs) away();
+    if (gone && s.ms - m_farMs >= kAwayMs * (m_slept ? 2 : 1)) away();
 
     // Half way will do for having been at the car: whoever gets out and walks
     // off may never be as near as when they come back to a door handle. Not
     // after the original remote, though: then the key has to be back for real.
     m_hereRun = level * 2 >= settings.nearDbm + settings.farDbm ? m_hereRun + 1 : 0;
-    if (!m_remote && (near || (!m_backFirst && m_hereRun >= kHereRun))) {
+    if (!m_remote && m_hereRun >= kHereRun && (near || !m_backFirst)) {
         m_wasNear = true;
         m_backFirst = false;
         m_lockFailures = 0;
@@ -110,9 +113,8 @@ void Decider::onAdvert(uint32_t nowMs, int8_t rssi, bool resting, const Settings
 }
 
 void Decider::onRemoteUsed() {
-    m_remote = true;
-    m_backFirst = true;
-    m_armed = false;
+    m_remote = m_backFirst = m_slept = true;
+    m_armed = m_again = false;
     m_wasNear = false;
     m_farRun = false; // away counts from now on
     m_leaving = m_hereRun = 0;
@@ -131,6 +133,7 @@ DoorAction Decider::next(uint32_t nowMs, const CarState &car, const Settings &se
     watchRelock(nowMs, car);
     if (car.doorsOpen()) { // a key going in or out: it leaves, if it does, after this
         m_wasNear = m_slept = false;
+        m_loaded |= car.bootOpen();
         m_leaving = m_hereRun = 0;
     }
     if (!m_lost && !m_resting && nowMs - m_heardMs >= settings.lostS * 1000u) {
@@ -152,7 +155,7 @@ DoorAction Decider::next(uint32_t nowMs, const CarState &car, const Settings &se
     const bool closed =
         !car.doorsKnown || (car.doorsClosed() && nowMs - car.doorsChangedMs >= settings.closedS * 1000u);
     if (settings.autoLock && m_wasNear && closed && !car.allLocked() && m_leaving >= kMinRun &&
-        m_last.ms - m_leavingMs >= static_cast<uint32_t>(settings.farMs) * (m_slept ? 2 : 1)) {
+        m_last.ms - m_leavingMs >= static_cast<uint32_t>(settings.farMs) * (m_slept || m_loaded ? 2 : 1)) {
         return mayCommand(nowMs, settings) ? DoorAction::Lock : DoorAction::None;
     }
     return DoorAction::None;
@@ -189,11 +192,12 @@ void Decider::onOutcome(DoorAction action, DoorResult result, uint32_t nowMs) {
     default: break;
     }
     if (action == DoorAction::Unlock) {
-        m_armed = false;
+        m_armed = m_again = false;
         m_unlocked = result == DoorResult::Done;
         m_unlockedMs = nowMs;
+        if (m_unlocked) m_loaded = false;
     }
-    if (action == DoorAction::Lock) m_wasNear = false;
+    if (action == DoorAction::Lock) m_wasNear = m_unlocked = false;
 }
 
 void Decider::onUnconfirmed() {

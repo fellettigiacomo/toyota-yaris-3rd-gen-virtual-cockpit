@@ -179,6 +179,7 @@ void addStatus(Text &t, const Engine &e, uint32_t now) {
     t.add(",\"worked\":{\"unlock\":%s,\"lock\":%s,\"inside\":%s,\"boot\":%s},\"waitingInside\":%s,\"insideMissed\":%s", yes(e.progress().unlockWorked),
           yes(e.progress().lockWorked), yes(e.progress().insideOpened), yes(e.progress().bootSeen), yes(e.waitingInside()),
           yes(e.insideMissed()));
+    t.add(",\"bootReady\":%s", yes(e.bootReady()));
     t.add(",\"switches\":{\"unlock\":%s,\"lock\":%s,\"mayUnlock\":%s,\"mayLock\":%s}", yes(e.settings().autoUnlock),
           yes(e.settings().autoLock), yes(e.mayUnlock()), yes(e.mayLock()));
     t.add(",\"settings\":[");

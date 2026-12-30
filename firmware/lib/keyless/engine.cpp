@@ -7,6 +7,9 @@ constexpr uint32_t kWhereLogMs = 2000;      // not more often than this
 constexpr uint32_t kInsideWaitMs = 300000;  // for the car to be opened from the inside
 constexpr uint32_t kHandleMs = 2500;        // from the handle unlocking it to the door being open
 constexpr int kMaxBodyFrames = 100;         // logged per session
+constexpr uint32_t kQuietMs = 3000;         // no frame for this long: asleep
+constexpr uint32_t kWakesUpMs = 3000;       // from the first frame to the doors'
+constexpr uint32_t kLeftAloneMs = 120000;
 constexpr uint32_t kFirstCountersMs = 300000;
 constexpr uint32_t kCountersMs = 3600000;
 
@@ -39,7 +42,7 @@ void Engine::load(const Settings &settings, const Pairing &pairing, const Progre
 
 void Engine::begin(Mode mode, uint32_t nowMs) {
     m_mode = mode;
-    m_nowMs = nowMs;
+    m_nowMs = m_beganMs = nowMs;
     m_decider.begin(nowMs);
     m_link.setGuided(mode == Mode::Guided);
     m_countersMs = nowMs;
@@ -189,12 +192,21 @@ void Engine::watchCar(const CarState &car) {
             log(LogType::BodyFrame, car.body[0], car.body[1], car.body[2], car.body[3], car.body[4], car.body[5],
                 car.body[6], car.body[7]);
         }
-        if (car.bootOpen() && !m_progress.bootSeen) {
-            m_progress.bootSeen = true;
-            m_host.saveProgress(m_progress);
-            log(LogType::BootSeen, car.doors);
+        // Any day it is opened with the car asleep: it has to report it then too.
+        if (car.bootOpen() && !m_car.bootOpen() && !m_progress.bootSeen) {
+            const bool asleep = m_bootReadyMs && m_nowMs - m_bootReadyMs < kWakesUpMs;
+            log(LogType::BootSeen, car.doors, asleep);
+            if (asleep) {
+                m_progress.bootSeen = true;
+                m_host.saveProgress(m_progress);
+            }
         }
     }
+    // A car that does not go to sleep, all left alone, is as good.
+    const uint32_t since = car.heard ? car.heardMs : m_beganMs;
+    m_bootReady = static_cast<int32_t>(m_nowMs - since) >= static_cast<int32_t>(kQuietMs) ||
+                  (car.doorsKnown && static_cast<int32_t>(m_nowMs - car.doorsChangedMs) >= static_cast<int32_t>(kLeftAloneMs));
+    if (m_bootReady) m_bootReadyMs = m_nowMs;
     if (car.locksKnown && (!m_car.locksKnown || car.locks != m_car.locks)) log(LogType::Locks, car.locks);
     if (car.carOnSeen && !m_car.carOnSeen) log(LogType::CarOn);
 

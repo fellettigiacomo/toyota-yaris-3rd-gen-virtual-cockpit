@@ -34,8 +34,8 @@ bool DoorCommand::start(DoorAction action, const CarState &car, uint32_t nowMs) 
     if (busy() || action == DoorAction::None) return false;
     m_action = action;
     m_result = m_ending = DoorResult::None;
-    m_abort = m_answered = m_joined = m_releaseLost = false;
-    m_attempts = m_presses = m_againLeft = 0;
+    m_abort = m_answered = m_joined = false;
+    m_attempts = m_presses = 0;
     m_remoteBefore = car.remotePresses;
     m_startMs = nowMs;
     m_tookMs = 0;
@@ -121,6 +121,7 @@ void DoorCommand::sendPress(CanPort &port, CarState &car, uint32_t nowMs) {
     m_count = car.pressCount = (car.pressCount + 1) & 3;
     m_presses++;
     m_againLeft = kMaxAgain;
+    m_releaseLost = false; // this press's release will do for that one too
     m_pressMs = nowMs;
     port.releaseOwed(true, m_count); // before the press, not after
     if (!port.send(remoteFrame(m_action == DoorAction::Lock ? 0x02 : 0x04, m_count))) {

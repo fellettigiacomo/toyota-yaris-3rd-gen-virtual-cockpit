@@ -148,6 +148,11 @@ public:
         locks = 0x1F;
         m_next638 = now + 10;
     }
+    void lockInside(uint32_t now) {
+        wakeUp(now);
+        locks = 0;
+        m_next638 = now + 10;
+    }
     void closeDoors(uint32_t now) {
         wakeUp(now);
         doors = 0;
@@ -323,7 +328,7 @@ public:
     bool dead = false;        // does not start
     bool jammed = false;      // nothing gets through
     double extraLossDb = 0;
-    double coverDb = 0; // the shopping on top of a key in the car, or somebody sitting on it
+    double coverDb = 0, lidDb = 0; // the shopping on top of a key in the car, or somebody sitting on it
     bool dropAnswers = false;
     // Somebody else at the key's address: gets the challenge, returns what to
     // answer (empty: nothing). Without it the key itself answers.
@@ -336,7 +341,7 @@ public:
         switch (m_key.where) {
         case Where::Seat: l = -58 - coverDb; break;
         case Where::Glovebox: l = -56 - coverDb; break;
-        case Where::Boot: l = -72 - coverDb; break;
+        case Where::Boot: l = -72 - coverDb + lidDb; break;
         default: l = -58 - 22 * std::log10(std::max(m_key.metres, 0.7)) - m_key.pocketDb; break;
         }
         if (impostor) l = impostorRssi;
@@ -712,7 +717,9 @@ public:
     void step() {
         if (during) during();
         stepRest();
+        const bool deaf = static_cast<int32_t>(wireBadUntilMs - now) > 0; // the cockpit, both ways
         for (const CanFrame &f : m_frames) {
+            if (deaf) break;
             state.onFrame(f, now);
             door.onFrame(f);
         }

@@ -131,7 +131,9 @@ size_t formatRecord(const LogRecord &r, char *out, size_t size) {
     case LogType::BodyFrame:
         t.add("0x620 = %02x %02x %02x %02x %02x %02x %02x %02x", d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
         break;
-    case LogType::BootSeen: t.add("the car reports its boot: 0x620 byte 5 = %02x", d[0]); break;
+    case LogType::BootSeen: 
+        t.add("the car reports its boot: 0x620 byte 5 = %02x%s", d[0], d[1] ? "" : ", but it was awake: does not count");
+        break;
     case LogType::ReleaseLate: t.add("the release has got through after all"); break;
     case LogType::Relocked: t.add("the car has locked itself again%s", d[0] ? ": may be unlocked once more" : ""); break;
     case LogType::Limited: t.add("too many commands in ten minutes: waiting"); break;

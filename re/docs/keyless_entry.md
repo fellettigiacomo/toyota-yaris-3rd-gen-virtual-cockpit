@@ -149,7 +149,8 @@ measures: *near* (at the car) and *far*, always at least 6 dB below the weakest 
 gets in the car or right next to it. If inside and 15 m away look too much alike, less
 than 10 dB apart, locking stays off.
 
-- "From afar" is: heard moving below *far* for two seconds, or as the last thing before
+- "From afar" is: heard moving below *far* for two seconds (four after the original remote,
+  or after lying still), or as the last thing before
   it was not heard for 30 s. Silence alone is not: a key asleep on the back seat is silent
   too, and the next bump would open the car. So the car may stay shut to somebody who
   left its range from one moment to the next, locked it by hand, and is heard again
@@ -159,16 +160,21 @@ than 10 dB apart, locking stays off.
   the last door was shut before it can leave it, the boot included. That only works if the
   car reports its boot: which bit of `0x620` it is, if any, is not known, and the guided
   procedure does not allow automatic locking until it has seen one that is none of the
-  four doors'. The price: if somebody else shuts the last door when the key is already
-  some metres away, the car does not lock.
-- A key that has been lying still needs twice the time below *far*: that is more likely
-  one left in the car, with somebody leaning on it.
+  four doors', and with the car asleep until then, as it will be on any day. The price: if
+  somebody else shuts the last door when the key is already some metres away, the car
+  does not lock.
+- A key that has been lying still needs twice the time below *far*, and so does any once
+  the boot has been open: they are more likely to be in the car, with somebody
+  leaning on it. Whoever has stood at the car without a movement for minutes may find
+  that it does not lock behind them.
 - **Somebody who stays in the car with the key**, sits on it or plays with it, can make
-  the car lock and unlock by itself. The inside handle opens it all the same.
+  the car lock and unlock by itself. So can children bouncing in the back for minutes, with
+  the key covered up in the boot. The inside handle opens the car all the same, and
+  the same shaking usually unlocks it again.
 - At home, with the car 5 to 10 m from where the key is carried about, it may unlock now
   and then. If the log shows it, raise *near* on the page.
-- If the car locks itself again because nobody has opened a door, it may be unlocked
-  again by a key next to it, twice at most.
+- If the car locks itself again, 20 to 90 s later, because nobody has opened a door, a key
+  next to it unlocks it again within two minutes, twice at most.
 - Passing right by the parked car with the key in a pocket opens it, and it closes
   again behind you.
 - **A lock or unlock with the original remote rules** until the key has gone away and

@@ -20,7 +20,8 @@
 // last door was shut, and since it last lay still or was lost: a key that was
 // just covered up by the shopping in the boot is as weak as one far away, and
 // must not pass for one that has left. One that has lain still for a while is
-// more likely to have been left in the car: it has to be gone twice as long.
+// more likely to have been left in the car, and so is any once the boot has been
+// open: they have to be gone twice as long.
 //
 // Neither: while the original remote is in charge, which is from a press of it
 // until the key has gone away and is back; or too often.
@@ -89,7 +90,9 @@ private:
     static constexpr uint32_t kPeriodMs = 600000;
     static constexpr int kMinRun = 4;
     static constexpr int kHereRun = 4;
-    static constexpr uint32_t kRelockMs = 90000; // after this the locks are somebody's doing
+    static constexpr uint32_t kRelockMinMs = 20000; // sooner or later than this it is somebody's doing
+    static constexpr uint32_t kRelockMs = 90000;
+    static constexpr uint32_t kReopenMs = 120000; // for this long after it
     static constexpr int kMaxReopen = 2;
 
     void away(); // it has gone away, or is known to have been
@@ -111,7 +114,7 @@ private:
     bool m_remote = false;
     bool m_backFirst = false; // since the remote: half way is not enough for having been at the car
 
-    int m_hereRun = 0;      // answers in a row from half way or nearer
+    int m_hereRun = 0;      // answers in a row from half way or nearer: the level lags behind by two
     bool m_nearRun = false; // at or above `near`...
     uint32_t m_nearMs = 0;  // ... since
     bool m_farRun = false;  // under `far`...
@@ -123,11 +126,14 @@ private:
     uint8_t m_lockFailures = 0;
     bool m_limited = false;
 
-    bool m_slept = false; // or was lost, or the remote was used, with no door opened since
+    bool m_slept = false;  // or was lost, or the remote was used, with no door opened since
+    bool m_loaded = false; // the boot has been open since we last unlocked
 
     bool m_unlocked = false; // by us...
     uint32_t m_unlockedMs = 0; // ... then, and no door has been opened since
     int m_reopened = 0; // times it has been made ready again since it was last away
+    bool m_again = false; // it is ready only for that...
+    uint32_t m_againMs = 0; // ... since then
     bool m_relocked = false;
     int m_commandCount = 0;
     uint32_t m_commandMs[kMaxCommands] = {}; // the latest first

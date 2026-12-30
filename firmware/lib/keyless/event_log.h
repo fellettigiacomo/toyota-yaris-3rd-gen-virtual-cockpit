@@ -46,7 +46,7 @@ enum class LogType : uint8_t {
     ClockSet,        //
     ParkLimit,       // hours
     BodyFrame,       // 0x620, all of it, when it changes during the guided procedure
-    BootSeen,        // 0x620 byte 5
+    BootSeen,        // 0x620 byte 5, 1: it was asleep before
     Relocked,        // 1: unlocks once more
     ReleaseLate,     //
 };

@@ -120,7 +120,8 @@ const world = (what, m = 0) => fetch(`${URL_}/world?do=${what}&m=${m}`, { method
     await until('and it goes on by itself', async () => !(await page.locator('#kStale').isVisible()));
     await until('the verdict', says('#kVerdict', SHORT ? /Enough to unlock, not to lock/ : /The margin is enough/));
     if (!SHORT) {
-      await until('but the boot was never seen open', says('#kVerdict', /has not reported its boot open/));
+      await until('but the boot was never seen open', says('#kVerdict', /has not yet reported its boot open/));
+      await until('the car is asleep: its turn', says('#kVerdict', /Now open the boot/));
       await shot('2_no_boot');
       await world('lid');
       await wait(300);

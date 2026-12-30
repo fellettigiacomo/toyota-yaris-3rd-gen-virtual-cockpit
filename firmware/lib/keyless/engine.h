@@ -29,7 +29,7 @@ struct Progress {
     bool unlockWorked = false;
     bool lockWorked = false;
     bool insideOpened = false;
-    bool bootSeen = false; // the car reports an open boot, so it is not locked with one just loaded
+    bool bootSeen = false; // the car reports an open boot, asleep before or not: it is not locked while being loaded
 };
 
 // The CAN sequence as the engine sees it.
@@ -118,6 +118,8 @@ public:
     // ... but the car had been unlocked before the door opened: by another way
     // than the handle, for all that can be told.
     bool insideMissed() const { return m_insideMissed; }
+    // The car is asleep, or does not go to sleep: a boot opened now counts.
+    bool bootReady() const { return m_bootReady; }
 
 private:
     // LinkUser
@@ -175,6 +177,9 @@ private:
     bool m_insideWait = false;
     bool m_insideMissed = false;
     int m_bodyFrames = 0; // logged so far
+    uint32_t m_beganMs = 0;
+    uint32_t m_bootReadyMs = 0; // last
+    bool m_bootReady = false;
     bool m_insideClosed = false;
     uint32_t m_insideMs = 0;
     uint32_t m_lockedMs = 0; // last known not to be all unlocked, while waiting for that
